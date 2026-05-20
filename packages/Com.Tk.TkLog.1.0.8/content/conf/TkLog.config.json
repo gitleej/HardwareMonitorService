@@ -1,0 +1,41 @@
+// TkLog.config.json
+// 这是 TkLog 的 JSON 配置示例，支持以 // 开头的注释行（LoadConfigFromFile 会忽略这些行）
+// 请根据实际情况调整下面的值（注：MinLevel 可选值：Trace, Debug, Info, Warn, Error, Fatal）
+
+{
+  // 管道名称
+  "PipeName": "TkLogPipe",
+  // 管道连接超时（毫秒）
+  "ConnectTimeoutMs": 3000,
+  // 重连延迟（毫秒）
+  "ReconnectDelayMs": 2000,
+  // 最大重连延迟（毫秒）
+  "MaxReconnectDelayMs": 60000,
+  // 发送间隔（毫秒）
+  "SenderIdleMs": 50,
+  // 最大批量发送数量
+  "EnableFileQueue": false,
+  // 客户端文件夹名称（用于文件队列时区分不同应用）, 默认使用进程名称
+  // "ClientFolderName": "MyVisionApp",
+  // 最大消息字节数
+  "MaxMessageBytes": 65536,
+  // 启用基准测试日志发送性能
+  "EnableBenchmark": true,
+  // 如果管道不可用，是否发出警告
+  "WarnIfPipeUnavailable": true,
+  // 如果管道不可用，是否抛出异常
+  "ThrowIfPipeUnavailable": false,
+  // 管道检查超时（毫秒）
+  "PipeCheckTimeoutMs": 500,
+
+  // 队列长度
+  "MaxQueueLength": 10000,
+  // 队列满时的处理策略，0=DropNewest, 1=DropOldest
+  "QueueFullStrategy": 1,
+
+  // 最低发送级别（小写/大小写不敏感）0=Trace,1=Debug,2=Info,3=Warn,4=Error,5=Fatal
+  "MinLevel": 0,
+
+  // 是否包含调用者信息（文件名、行号、方法名）
+  "IncludeCallerInfo": true
+}

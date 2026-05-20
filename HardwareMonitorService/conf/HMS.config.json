@@ -1,0 +1,43 @@
+﻿{
+  "interval_ms": 5000,
+
+  "enable_cpu_usage": true,
+  "enable_physical_memory": true,
+  "enable_virtual_memory": true,
+
+  "enable_cpu_temperature": true,
+  "enable_motherboard_temperature": true,
+  "enable_nvidia_temperature": true,
+  "enable_nvidia_vram": true,
+
+  "enable_disk_io_speed": true,
+
+  "enable_network_reachability_monitor": true,
+  "network_reachability": {
+    "ping_timeout_ms": 1000,
+    "targets": [
+      "192.168.1.1",
+      "192.168.1.2"
+    ]
+  },
+  "enable_process_monitor": true,
+  "process_monitor": {
+    "targets": [
+      {
+        "process_name": "TcSysUI",
+        "display_name": "TcSysUI"
+      },
+      {
+        "process_name": "YourApp.exe",
+        "display_name": "YourApp"
+      }
+    ]
+  },
+
+  "motherboard_temperature": {
+    "preferred_thermal_zone_names": [
+      "TZ01"
+    ],
+    "dump_all_zones_on_start": true
+  }
+}

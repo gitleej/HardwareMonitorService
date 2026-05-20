@@ -1,0 +1,28 @@
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+
+  <PropertyGroup>
+    <!-- 输出目录 -->
+    <TkLogOutputConfDir>$(TargetDir)conf\</TkLogOutputConfDir>
+
+    <!-- NuGet 包内 content/conf 路径 -->
+    <TkLogPackageConfDir>$(MSBuildThisFileDirectory)..\content\conf\</TkLogPackageConfDir>
+  </PropertyGroup>
+
+  <Target Name="TkLog_CopyConfig"
+          AfterTargets="Build"
+          Condition="Exists('$(TkLogPackageConfDir)TkLog.config.json')">
+
+    <!-- 创建 conf 目录 -->
+    <MakeDir Directories="$(TkLogOutputConfDir)" />
+
+    <!-- 复制配置文件 -->
+    <Copy SourceFiles="$(TkLogPackageConfDir)TkLog.config.json"
+          DestinationFolder="$(TkLogOutputConfDir)"
+          SkipUnchangedFiles="true" />
+
+    <!-- 调试用：确认 targets 生效 -->
+    <Message Importance="High"
+             Text="[TkLog] Copied TkLog.config.json to $(TkLogOutputConfDir)" />
+  </Target>
+
+</Project>

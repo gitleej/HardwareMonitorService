@@ -1,0 +1,418 @@
+<?xml version="1.0"?>
+<doc>
+    <assembly>
+        <name>TkLog</name>
+    </assembly>
+    <members>
+        <member name="T:Com.Tk.Logger.Client.BenchmarkSnapshot">
+            <summary>
+            基准测试快照
+            </summary>
+        </member>
+        <member name="P:Com.Tk.Logger.Client.BenchmarkSnapshot.EnqueueCount">
+            <summary>
+            队列入队总数
+            </summary>
+        </member>
+        <member name="P:Com.Tk.Logger.Client.BenchmarkSnapshot.EnqueueAvgMicroseconds">
+            <summary>
+            队列入队平均耗时（微秒）
+            </summary>
+        </member>
+        <member name="P:Com.Tk.Logger.Client.BenchmarkSnapshot.WriteCount">
+            <summary>
+            队列写入总数
+            </summary>
+        </member>
+        <member name="P:Com.Tk.Logger.Client.BenchmarkSnapshot.WriteAvgMicroseconds">
+            <summary>
+            队列写入平均耗时（微秒）
+            </summary>
+        </member>
+        <member name="P:Com.Tk.Logger.Client.BenchmarkSnapshot.SnapshotTimeUtc">
+            <summary>
+            快照时间（UTC）
+            </summary>
+        </member>
+        <member name="T:Com.Tk.Logger.Client.MetricsSnapshot">
+            <summary>
+            运行时指标快照（供宿主查询）
+            </summary>
+        </member>
+        <member name="P:Com.Tk.Logger.Client.MetricsSnapshot.QueueLength">
+            <summary>队列当前长度（记忆中未发送的消息数）</summary>
+        </member>
+        <member name="P:Com.Tk.Logger.Client.MetricsSnapshot.FailedSendCount">
+            <summary>累计发送失败次数（写入时异常导致的失败计数，越高表明后端不可用或写入错误）</summary>
+        </member>
+        <member name="P:Com.Tk.Logger.Client.MetricsSnapshot.ReconnectCount">
+            <summary>累计重连次数（每次 EnsureConnected 抛异常/重连触发计数）</summary>
+        </member>
+        <member name="P:Com.Tk.Logger.Client.MetricsSnapshot.DroppedCount">
+            <summary>
+            丢弃的日志消息总数（因队列满或其他原因未入队的消息数）
+            </summary>
+        </member>
+        <member name="P:Com.Tk.Logger.Client.MetricsSnapshot.FilteredCount">
+            <summary>
+            过滤的日志消息总数（因日志级别等原因未入队的消息数）
+            </summary>
+        </member>
+        <member name="P:Com.Tk.Logger.Client.MetricsSnapshot.LastPipeCheckTimeUtc">
+            <summary>最近一次管道检测时间（UTC），若未检测则为 DateTime.MinValue</summary>
+        </member>
+        <member name="P:Com.Tk.Logger.Client.MetricsSnapshot.LastPipeCheckOk">
+            <summary>最近一次短连检测结果（true: 可连，false: 不可连）</summary>
+        </member>
+        <member name="P:Com.Tk.Logger.Client.MetricsSnapshot.SnapshotTimeUtc">
+            <summary>快照时间</summary>
+        </member>
+        <member name="T:Com.Tk.Logger.Client.TkLog">
+            <summary>
+            静态入口类：对外暴露日志 API、配置入口、AppStart/AppStop、短连检测事件等
+            新增：支持从 JSON 配置文件加载（自动处理以 // 开头的注释行）
+            以及在未使用配置文件时写出当前配置到 ./conf/TkLog.config.json
+            </summary>
+        </member>
+        <member name="E:Com.Tk.Logger.Client.TkLog.OnPipeUnavailable">
+            <summary>
+            当 Initialize 检测到管道不可用时触发（参数：pipeName）
+            </summary>
+        </member>
+        <member name="E:Com.Tk.Logger.Client.TkLog.OnLogDropped">
+            <summary>
+            当日志被丢弃时触发（参数：简短摘要）
+            例如："Dropped:level=Info;len=123;reason=QueueFull" 或 "Filtered:level=Debug;reason=BelowMinLevel"
+            </summary>
+        </member>
+        <member name="P:Com.Tk.Logger.Client.TkLog.IsConfigured">
+            <summary>
+            是否已配置
+            </summary>
+        </member>
+        <member name="M:Com.Tk.Logger.Client.TkLog.LoadConfigFromFile(System.String)">
+            <summary>
+            从 JSON 文件加载配置并返回 TkLogConfig 对象（会移除以 // 开头的行）
+            若解析失败会抛出异常
+            </summary>
+        </member>
+        <member name="M:Com.Tk.Logger.Client.TkLog.PersistConfigToFile(System.String,Com.Tk.Logger.Client.TkLogConfig)">
+            <summary>
+            将当前配置写入到指定路径（用于首次未提供配置时持久化默认/当前配置）
+            若目录不存在则创建。
+            </summary>
+        </member>
+        <member name="M:Com.Tk.Logger.Client.TkLog.Configure(Com.Tk.Logger.Client.TkLogConfig)">
+            <summary>
+            直接用对象 Configure（保持之前语义）
+            额外行为：如果调用方没有通过 ConfigureFromFile 使用文件配置，则会把当前配置写到 ./conf/TkLog.config.json
+            </summary>
+        </member>
+        <member name="M:Com.Tk.Logger.Client.TkLog.ConfigureFromFile(System.String)">
+            <summary>
+            便捷：从配置文件加载并 Configure（不会再写出 conf 文件，因为已经由用户指定配置文件）
+            </summary>
+        </member>
+        <member name="M:Com.Tk.Logger.Client.TkLog.Trace(System.String,System.String)">
+            <summary>
+            发送Trace级别日志
+            </summary>
+            <param name="msg">日志消息</param>
+            <param name="displayName">自定义日志显示名称（默认为进程名）</param>
+        </member>
+        <member name="M:Com.Tk.Logger.Client.TkLog.Debug(System.String,System.String)">
+            <summary>
+            发送Debug级别日志
+            </summary>
+            <param name="msg">日志消息</param>
+            <param name="displayName"></param>
+        </member>
+        <member name="M:Com.Tk.Logger.Client.TkLog.Info(System.String,System.String)">
+            <summary>
+            发送Info级别日志
+            </summary>
+            <param name="msg">日志消息</param>
+            <param name="displayName"></param>
+        </member>
+        <member name="M:Com.Tk.Logger.Client.TkLog.Warn(System.String,System.String)">
+            <summary>
+            发送Warn级别日志
+            </summary>
+            <param name="msg"></param>
+            <param name="displayName"></param>
+        </member>
+        <member name="M:Com.Tk.Logger.Client.TkLog.Error(System.String,System.String,System.String,System.String,System.Int32)">
+            <summary>
+            发送Error级别日志（自动追加调用位置：文件名:行号）
+            </summary>
+            <param name="msg">日志消息</param>
+            <param name="displayName">显示名称</param>
+            <param name="memberName">成员</param>
+            <param name="callerFile">由编译器注入的调用文件路径（不要手动传）</param>
+            <param name="callerLine">由编译器注入的调用行号（不要手动传）</param>
+        </member>
+        <member name="M:Com.Tk.Logger.Client.TkLog.Fatal(System.String,System.String,System.String,System.String,System.Int32)">
+            <summary>
+            发送Fatal级别日志（自动追加调用位置：文件名:行号）
+            </summary>
+            <param name="msg"></param>
+            <param name="displayName"></param>
+            <param name="memberName">成员</param>
+            <param name="callerFile"></param>
+            <param name="callerLine"></param>
+        </member>
+        <member name="M:Com.Tk.Logger.Client.TkLog.Trace(System.String,System.Exception,System.String)">
+            <summary>
+            发送Trace级别日志（包含异常信息）
+            </summary>
+            <param name="msg"></param>
+            <param name="ex"></param>
+            <param name="displayName"></param>
+        </member>
+        <member name="M:Com.Tk.Logger.Client.TkLog.Debug(System.String,System.Exception,System.String)">
+            <summary>
+            发送Debug级别日志（包含异常信息）
+            </summary>
+            <param name="msg"></param>
+            <param name="ex"></param>
+            <param name="displayName"></param>
+        </member>
+        <member name="M:Com.Tk.Logger.Client.TkLog.Info(System.String,System.Exception,System.String)">
+            <summary>
+            发送Info级别日志（包含异常信息）
+            </summary>
+            <param name="msg"></param>
+            <param name="ex"></param>
+            <param name="displayName"></param>
+        </member>
+        <member name="M:Com.Tk.Logger.Client.TkLog.Warn(System.String,System.Exception,System.String)">
+            <summary>
+            发送Warn级别日志（包含异常信息）
+            </summary>
+            <param name="msg"></param>
+            <param name="ex"></param>
+            <param name="displayName"></param>
+        </member>
+        <member name="M:Com.Tk.Logger.Client.TkLog.Error(System.String,System.Exception,System.String,System.String,System.String,System.Int32)">
+            <summary>
+            发送Error级别日志（包含异常信息，并追加调用位置：文件名:行号）
+            </summary>
+            <param name="msg"></param>
+            <param name="ex"></param>
+            <param name="displayName"></param>
+            <param name="memberName"></param>
+            <param name="callerFile"></param>
+            <param name="callerLine"></param>
+        </member>
+        <member name="M:Com.Tk.Logger.Client.TkLog.Error(System.Exception,System.String,System.String,System.String,System.Int32)">
+            <summary>
+            发送Error级别日志（仅异常信息，并追加调用位置：文件名:行号）
+            </summary>
+            <param name="ex"></param>
+            <param name="displayName"></param>
+            <param name="memberName"></param>
+            <param name="callerFile"></param>
+            <param name="callerLine"></param>
+        </member>
+        <member name="M:Com.Tk.Logger.Client.TkLog.Fatal(System.String,System.Exception,System.String,System.String,System.String,System.Int32)">
+            <summary>
+            发送Fatal级别日志（包含异常信息，并追加调用位置：文件名:行号）
+            </summary>
+            <param name="msg"></param>
+            <param name="ex"></param>
+            <param name="displayName"></param>
+            <param name="memberName"></param>
+            <param name="callerFile"></param>
+            <param name="callerLine"></param>
+        </member>
+        <member name="M:Com.Tk.Logger.Client.TkLog.Fatal(System.Exception,System.String,System.String,System.String,System.Int32)">
+            <summary>
+            发送Fatal级别日志（仅异常信息，并追加调用位置：文件名:行号）
+            </summary>
+            <param name="ex"></param>
+            <param name="displayName"></param>
+            <param name="memberName"></param>
+            <param name="callerFile"></param>
+            <param name="callerLine"></param>
+        </member>
+        <member name="M:Com.Tk.Logger.Client.TkLog.Shutdown(System.TimeSpan)">
+            <summary>
+            关闭客户端并释放资源
+            </summary>
+            <param name="timeout">超时时间</param>
+        </member>
+        <member name="M:Com.Tk.Logger.Client.TkLog.CheckPipeAvailable(System.Int32)">
+            <summary>
+            检测管道是否可用（短连接检测）
+            </summary>
+            <param name="timeoutMs">超时时间</param>
+            <returns>成功返回true，失败返回false</returns>
+        </member>
+        <member name="M:Com.Tk.Logger.Client.TkLog.GetMetricsSnapshot(System.Boolean)">
+            <summary>
+            获取当前指标快照
+            </summary>
+            <param name="resetAfterRead"></param>
+            <returns>指标快照 </returns>
+        </member>
+        <member name="M:Com.Tk.Logger.Client.TkLog.GetBenchmarkSnapshot(System.Boolean)">
+            <summary>
+            获取当前指标快照
+            </summary>
+            <param name="resetAfterRead"></param>
+            <returns>指标快照</returns>
+        </member>
+        <member name="M:Com.Tk.Logger.Client.TkLog.AppStart">
+            <summary>
+            装饰应用启动日志
+            </summary>
+        </member>
+        <member name="M:Com.Tk.Logger.Client.TkLog.AppStop(System.Nullable{System.TimeSpan})">
+            <summary>
+            装饰应用停止日志
+            </summary>
+            <param name="shutdownTimeout">停止超时时间</param>
+        </member>
+        <member name="M:Com.Tk.Logger.Client.TkLog.AppendCallerInfo(System.String,System.String,System.String,System.Int32)">
+            <summary>
+            将消息追加调用处信息（仅将文件名和行号追加，避免泄露完整路径）。
+            若配置中禁止追加（IncludeCallerInfo == false），则直接返回原消息。
+            </summary>
+        </member>
+        <member name="T:Com.Tk.Logger.Client.TkLogClient">
+            <summary>
+            内部客户端，负责队列、发送线程、连接重建等（优化版）
+            - 在连接前使用 WaitNamedPipe 进行短轮询探测以便更快重连
+            - 改进重连/退避策略，失败写回队列但不会 busy-loop
+            - 保持并完善你原有的有界队列、丢弃策略、MinLevel 过滤、指标与 benchmark
+            </summary>
+        </member>
+        <member name="M:Com.Tk.Logger.Client.TkLogClient.Enqueue(Com.Tk.Logger.Client.LogLevel,System.String,System.String,System.String)">
+            <summary>
+            入队：实现有界队列 + 丢弃策略 + 按最小等级过滤
+            </summary>
+        </member>
+        <member name="M:Com.Tk.Logger.Client.TkLogClient.EnsureConnected(System.Threading.CancellationToken,System.Int32,System.Int32)">
+            <summary>
+            EnsureConnected: 改进为先用 WaitNamedPipe 做短轮询检测（更快感知 server restart）；
+            然后做有限次 Connect 重试（在 Connect 失败时记录并抛出由外层进行 backoff）。
+            </summary>
+        </member>
+        <member name="T:Com.Tk.Logger.Client.TkLogConfig">
+            <summary>
+            客户端库配置（可选）
+            新增：有界队列、队列满策略、最小发送级别、以及便于从文件加载的配置字段。
+            </summary>
+        </member>
+        <member name="P:Com.Tk.Logger.Client.TkLogConfig.PipeName">
+            <summary>命名管道名（server: \\.\pipe\{PipeName}）</summary>
+        </member>
+        <member name="P:Com.Tk.Logger.Client.TkLogConfig.ConnectTimeoutMs">
+            <summary>Connect 超时（ms）</summary>
+        </member>
+        <member name="P:Com.Tk.Logger.Client.TkLogConfig.ReconnectDelayMs">
+            <summary>两次重连间隔初始值（ms），采用指数回退</summary>
+        </member>
+        <member name="P:Com.Tk.Logger.Client.TkLogConfig.MaxReconnectDelayMs">
+            <summary>重连最大延迟（ms）</summary>
+        </member>
+        <member name="P:Com.Tk.Logger.Client.TkLogConfig.SenderIdleMs">
+            <summary>发送线程空转等待时长（ms）</summary>
+        </member>
+        <member name="P:Com.Tk.Logger.Client.TkLogConfig.EnableFileQueue">
+            <summary>启用文件持久化队列（当 pipe 长时间不可用时，可选） —— 尚未实现（占位）</summary>
+        </member>
+        <member name="P:Com.Tk.Logger.Client.TkLogConfig.ClientFolderName">
+            <summary>客户端标识（若为空则用进程名）</summary>
+        </member>
+        <member name="P:Com.Tk.Logger.Client.TkLogConfig.MaxMessageBytes">
+            <summary>最大单条消息长度（字节），超出将截断</summary>
+        </member>
+        <member name="P:Com.Tk.Logger.Client.TkLogConfig.EnableBenchmark">
+            <summary>是否启用内部 benchmark（入队/写入耗时统计）</summary>
+        </member>
+        <member name="P:Com.Tk.Logger.Client.TkLogConfig.WarnIfPipeUnavailable">
+            <summary>
+            初始化时是否做短连接检测并在检测失败时触发 OnPipeUnavailable 事件（默认 true）
+            </summary>
+        </member>
+        <member name="P:Com.Tk.Logger.Client.TkLogConfig.ThrowIfPipeUnavailable">
+            <summary>
+            初始化时若管道不可用是否抛出异常（默认 false）
+            </summary>
+        </member>
+        <member name="P:Com.Tk.Logger.Client.TkLogConfig.PipeCheckTimeoutMs">
+            <summary>
+            初始化时短连接检测超时（毫秒），默认 500ms
+            </summary>
+        </member>
+        <member name="P:Com.Tk.Logger.Client.TkLogConfig.MaxQueueLength">
+            <summary>
+            最大队列长度（条）。超过将按 QueueFullStrategy 处理。默认 10000。
+            </summary>
+        </member>
+        <member name="P:Com.Tk.Logger.Client.TkLogConfig.QueueFullStrategy">
+            <summary>
+            队列已满时的处理策略
+            </summary>
+        </member>
+        <member name="P:Com.Tk.Logger.Client.TkLogConfig.MinLevel">
+            <summary>
+            日志发送的最低级别（低于该级别的日志直接丢弃，不入队）
+            默认 Info
+            </summary>
+        </member>
+        <member name="P:Com.Tk.Logger.Client.TkLogConfig.IncludeCallerInfo">
+            <summary>
+            是否在 Error / Fatal 等高严重级别的日志消息末尾追加调用位置信息（文件名:行号）。
+            默认为 true，若设置为 false 则不会在消息中追加文件名与行号。
+            </summary>
+        </member>
+        <member name="T:Com.Tk.Logger.Client.QueueFullStrategy">
+            <summary>
+            当内存队列已满时的处理策略
+            </summary>
+        </member>
+        <member name="F:Com.Tk.Logger.Client.QueueFullStrategy.DropNewest">
+            <summary>丢弃新到达的日志（Drop Newest）</summary>
+        </member>
+        <member name="F:Com.Tk.Logger.Client.QueueFullStrategy.DropOldest">
+            <summary>丢弃最旧的一条日志，然后入队新日志（Drop Oldest）</summary>
+        </member>
+        <member name="T:Com.Tk.Logger.Client.LogLevel">
+            <summary>
+            日志等级（用于过滤、比较）——数值越大级别越高
+            </summary>
+        </member>
+        <member name="F:Com.Tk.Logger.Client.LogLevel.Trace">
+            <summary>
+            Trace 级别——最低级别
+            </summary>
+        </member>
+        <member name="F:Com.Tk.Logger.Client.LogLevel.Debug">
+            <summary>
+            Debug 级别
+            </summary>
+        </member>
+        <member name="F:Com.Tk.Logger.Client.LogLevel.Info">
+            <summary>
+            Info 级别
+            </summary>
+        </member>
+        <member name="F:Com.Tk.Logger.Client.LogLevel.Warn">
+            <summary>
+            Warn 级别
+            </summary>
+        </member>
+        <member name="F:Com.Tk.Logger.Client.LogLevel.Error">
+            <summary>
+            Error 级别
+            </summary>
+        </member>
+        <member name="F:Com.Tk.Logger.Client.LogLevel.Fatal">
+            <summary>
+            Fatal 级别——最高级别
+            </summary>
+        </member>
+    </members>
+</doc>
