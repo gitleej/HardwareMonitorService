@@ -34,7 +34,8 @@ Name: "{app}\data"
 
 [Files]
 Source: "..\HardwareMonitorService\bin\Release\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: "*.pdb,*.xml"
-Source: "..\conf\*"; DestDir: "{app}\conf"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\HardwareMonitorService\conf\*"; DestDir: "{app}\conf"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\HardwareMonitorService\Scripts\*"; DestDir: "{app}\scripts"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Code]
 procedure RunCmd(const CmdLine: string);
