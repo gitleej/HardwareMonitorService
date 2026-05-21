@@ -1,6 +1,6 @@
 #define MyAppName "HardwareMonitorService"
 #ifndef MyAppVersion
-  #define MyAppVersion "1.0"
+  #define MyAppVersion "0.0.0"
 #endif
 
 #define MyServiceName "HardwareMonitorService"
@@ -22,8 +22,8 @@ ArchitecturesInstallIn64BitMode=x64
 PrivilegesRequired=admin
 UsePreviousAppDir=no
 SetupLogging=yes
-UninstallDisplayIcon={app}\{#MyAppName}.exe
 WizardStyle=modern
+UninstallDisplayIcon={app}\{#MyAppName}.exe
 
 [Languages]
 Name: "chs"; MessagesFile: "compiler:Default.isl"
@@ -51,9 +51,9 @@ begin
   begin
     Sleep(1000);
     RunCmd('sc stop "' + '{#MyServiceName}' + '"');
-    Sleep(1500);
+    Sleep(1000);
     RunCmd('sc delete "' + '{#MyServiceName}' + '"');
-    Sleep(1500);
+    Sleep(1000);
     RunCmd('sc create "' + '{#MyServiceName}' + '" binPath= "' + ExpandConstant('{app}\HardwareMonitorService.exe') + '" start= auto DisplayName= "' + '{#MyServiceName}' + '"');
     Sleep(1000);
     RunCmd('sc start "' + '{#MyServiceName}' + '"');

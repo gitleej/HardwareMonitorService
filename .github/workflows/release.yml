@@ -5,6 +5,11 @@ on:
     tags:
       - "v*"
   workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag, e.g. v1.2.3"
+        required: true
+        default: "v1.0.0"
 
 permissions:
   contents: write
@@ -16,6 +21,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Setup NuGet
         uses: nuget/setup-nuget@v2
@@ -23,15 +30,44 @@ jobs:
       - name: Setup MSBuild
         uses: microsoft/setup-msbuild@v2
 
+      - name: Determine version
+        shell: pwsh
+        run: |
+          if ("${{ github.event_name }}" -eq "workflow_dispatch") {
+            $tag = "${{ inputs.tag }}"
+          } else {
+            $tag = "${{ github.ref_name }}"
+          }
+
+          if ([string]::IsNullOrWhiteSpace($tag)) {
+            throw "Tag is empty."
+          }
+
+          $version = $tag -replace '^v', ''
+          if ([string]::IsNullOrWhiteSpace($version)) {
+            throw "Version is empty after trimming v prefix."
+          }
+
+          "RELEASE_TAG=$tag" | Out-File -FilePath $env:GITHUB_ENV -Append
+          "RELEASE_VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Append
+
       - name: Restore packages
         shell: pwsh
         run: |
-          nuget restore HardwareMonitorService.sln
+          nuget restore .\HardwareMonitorService.sln
 
       - name: Build Release
         shell: pwsh
         run: |
-          msbuild HardwareMonitorService.sln /m /p:Configuration=Release /p:Platform="Any CPU"
+          msbuild .\HardwareMonitorService.sln `
+            /m `
+            /p:Configuration=Release `
+            /p:Platform="Any CPU" `
+            /p:Version=$env:RELEASE_VERSION `
+            /p:AssemblyVersion=$env:RELEASE_VERSION.0 `
+            /p:FileVersion=$env:RELEASE_VERSION.0 `
+            /p:InformationalVersion=$env:RELEASE_VERSION `
+            /p:GenerateAssemblyInfo=true
 
       - name: Install Inno Setup
         shell: pwsh
@@ -46,46 +82,59 @@ jobs:
       - name: Build installer
         shell: pwsh
         run: |
-          $tag = "${{ github.ref_name }}"
-          $version = $tag
-          if ($version.StartsWith("v")) {
-            $version = $version.Substring(1)
-          }
-
           New-Item -ItemType Directory -Force -Path ".\dist\setup" | Out-Null
 
-          & "$env:ISSC_PATH" "/DMyAppVersion=$version" "/DMyAppName=HardwareMonitorService" ".\installer\HardwareMonitorService.iss"
+          & "$env:ISSC_PATH" `
+            "/DMyAppVersion=$env:RELEASE_VERSION" `
+            "/DMyAppName=HardwareMonitorService" `
+            ".\installer\HardwareMonitorService.iss"
+
           if ($LASTEXITCODE -ne 0) {
             throw "Inno Setup compile failed with exit code $LASTEXITCODE"
           }
 
-      - name: Upload installer artifact
+      - name: Generate SHA256 checksum
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem .\dist\setup -Filter "HardwareMonitorService-$env:RELEASE_VERSION-setup.exe" | Select-Object -First 1
+          if (-not $setup) {
+            throw "Setup exe not found."
+          }
+
+          $hash = (Get-FileHash -Algorithm SHA256 $setup.FullName).Hash.ToLowerInvariant()
+          $shaText = "$hash  $($setup.Name)"
+          $shaFile = Join-Path $setup.DirectoryName "SHA256SUMS.txt"
+
+          Set-Content -Path $shaFile -Value $shaText -Encoding ASCII
+
+          "SETUP_EXE=$($setup.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append
+          "SHA_FILE=$shaFile" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+      - name: Upload workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: HardwareMonitorService-setup
-          path: dist/setup/*.exe
+          name: HardwareMonitorService-${{ env.RELEASE_VERSION }}
+          path: |
+            ${{ env.SETUP_EXE }}
+            ${{ env.SHA_FILE }}
 
       - name: Create or update GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v')
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $tag = "${{ github.ref_name }}"
-          $version = $tag
-          if ($version.StartsWith("v")) {
-            $version = $version.Substring(1)
-          }
-
-          $setup = Get-ChildItem ".\dist\setup" -Filter "HardwareMonitorService-$version-setup.exe" | Select-Object -First 1
-          if (-not $setup) {
-            throw "Installer not found."
-          }
+          $tag = $env:RELEASE_TAG
+          $version = $env:RELEASE_VERSION
+          $setup = $env:SETUP_EXE
+          $sha = $env:SHA_FILE
 
           gh release view $tag *> $null
           if ($LASTEXITCODE -eq 0) {
-            gh release upload $tag $setup.FullName --clobber
+            gh release upload $tag $setup $sha --clobber
           }
           else {
-            gh release create $tag $setup.FullName --title $tag --generate-notes
+            gh release create $tag $setup $sha `
+              --title "HardwareMonitorService $version" `
+              --generate-notes `
+              --notes "Windows installer and SHA256 checksum are attached as assets."
           }
