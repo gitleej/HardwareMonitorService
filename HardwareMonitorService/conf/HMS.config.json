@@ -1,39 +1,47 @@
 ﻿{
   "interval_ms": 5000,
-
   "enable_cpu_usage": true,
   "enable_physical_memory": true,
   "enable_virtual_memory": true,
-
   "enable_cpu_temperature": true,
   "enable_motherboard_temperature": true,
   "enable_nvidia_temperature": true,
   "enable_nvidia_vram": true,
-
   "enable_disk_io_speed": true,
-
   "enable_network_reachability_monitor": true,
+  "enable_process_monitor": true,
+  "enable_sqlite_output": true,
+  "enable_monitor_log_output": true,
   "network_reachability": {
     "ping_timeout_ms": 1000,
     "targets": [
-      "192.168.1.1",
-      "192.168.1.2"
+      "172.16.151.5"
     ]
   },
-  "enable_process_monitor": true,
   "process_monitor": {
     "targets": [
       {
-        "process_name": "TcSysUI",
-        "display_name": "TcSysUI"
-      },
-      {
-        "process_name": "YourApp.exe",
-        "display_name": "YourApp"
+        "process_name": "HardwareMonitorService",
+        "display_name": "HardwareMonitorService"
       }
     ]
   },
-
+  "sqlite_output": {
+    "db_path": "data\\monitor.db",
+    "retention_days": 1,
+    "cleanup_hour": 12,
+    "cleanup_minute": 0,
+    "cleanup_batch_size": 1000,
+    "vacuum_after_cleanup": true,
+    "vacuum_pages_per_cycle": 0
+  },
+  "watchdog": {
+    "enabled": true,
+    "check_interval_ms": 10000,
+    "stale_threshold_ms": 20000,
+    "consecutive_failure_threshold": 5,
+    "strike_threshold": 2
+  },
   "motherboard_temperature": {
     "preferred_thermal_zone_names": [
       "TZ01"

@@ -28,6 +28,7 @@ namespace HardwareMonitorService.Providers
             {
                 _previousSamples = CaptureAllProcessSamples();
             }
+            TkLog.Info("ProcessMonitorProvider initialized.");
         }
 
         public IReadOnlyList<ProcessUsageReading> ReadCurrent(IEnumerable<ProcessTargetConfig> targets)

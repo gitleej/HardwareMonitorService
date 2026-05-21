@@ -7,7 +7,7 @@ using System.Net.NetworkInformation;
 
 namespace HardwareMonitorService.Providers
 {
-    public sealed class NetworkReachabilityProvider
+    public sealed class NetworkReachabilityProvider:IDisposable
     {
         public IReadOnlyList<NetworkReachabilityReading> ReadCurrent(
             IEnumerable<string> targets,
@@ -56,6 +56,11 @@ namespace HardwareMonitorService.Providers
             }
 
             return result;
+        }
+
+        public void Dispose()
+        {
+            
         }
     }
 }

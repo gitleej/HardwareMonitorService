@@ -59,6 +59,7 @@ namespace HardwareMonitorService.Providers
                         WriteCounter = write
                     });
                 }
+                TkLog.Info($"Disk IO provider initialized with instances: {string.Join(", ", _sets.Select(s => s.Name))}");
             }
             catch (Exception ex)
             {

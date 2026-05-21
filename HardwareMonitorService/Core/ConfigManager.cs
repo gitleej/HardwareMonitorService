@@ -249,6 +249,30 @@ namespace HardwareMonitorService.Core
 
             if (cfg.interval_ms < 1000)
                 cfg.interval_ms = 1000;
+
+            if (cfg.sqlite_output == null)
+                cfg.sqlite_output = new SqliteOutputConfig();
+
+            if (cfg.sqlite_output.retention_days < 0)
+                cfg.sqlite_output.retention_days = 0;
+
+            if (cfg.sqlite_output.cleanup_hour < 0)
+                cfg.sqlite_output.cleanup_hour = 0;
+
+            if (cfg.sqlite_output.cleanup_hour > 23)
+                cfg.sqlite_output.cleanup_hour = 23;
+
+            if (cfg.sqlite_output.cleanup_minute < 0)
+                cfg.sqlite_output.cleanup_minute = 0;
+
+            if (cfg.sqlite_output.cleanup_minute > 59)
+                cfg.sqlite_output.cleanup_minute = 59;
+
+            if (cfg.sqlite_output.cleanup_batch_size < 100)
+                cfg.sqlite_output.cleanup_batch_size = 100;
+
+            if (cfg.sqlite_output.vacuum_pages_per_cycle < 0)
+                cfg.sqlite_output.vacuum_pages_per_cycle = 0;
         }
 
         public void Dispose()

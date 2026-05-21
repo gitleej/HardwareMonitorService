@@ -14,6 +14,7 @@ namespace HardwareMonitorService.Providers
             {
                 _cpuCounter = new PerformanceCounter("Processor", "% Processor Time", "_Total", true);
                 _ = _cpuCounter.NextValue();
+                TkLog.Info("CpuUsageProvider initialized.");
             }
             catch (Exception ex)
             {

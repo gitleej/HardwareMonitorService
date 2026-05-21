@@ -4,7 +4,7 @@ using System;
 
 namespace HardwareMonitorService.Providers
 {
-    public sealed class MemoryUsageProvider
+    public sealed class MemoryUsageProvider : IDisposable
     {
         public MemoryUsageReading ReadCurrent()
         {
@@ -52,6 +52,10 @@ namespace HardwareMonitorService.Providers
         private static double Round2(double value)
         {
             return Math.Round(value, 2);
+        }
+
+        public void Dispose()
+        {
         }
     }
 }
