@@ -31,7 +31,7 @@ jobs:
       - name: Build Release
         shell: pwsh
         run: |
-          msbuild HardwareMonitorService.sln /m /p:Configuration=Release /p:Platform=x64
+          msbuild HardwareMonitorService.sln /m /p:Configuration=Release /p:Platform="Any CPU"
 
       - name: Install Inno Setup
         shell: pwsh
