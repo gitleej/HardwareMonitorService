@@ -44,6 +44,7 @@
   },
   "motherboard_temperature": {
     "preferred_thermal_zone_names": [
+      "TZ00",
       "TZ01"
     ],
     "dump_all_zones_on_start": true

@@ -204,7 +204,7 @@ namespace HardwareMonitorService.Providers
                         {
                             var celsius = currentTemp.Value / 10.0 - 273.15;
                             if (celsius >= -50 && celsius <= 150)
-                                reading.TemperatureC = Math.Round(celsius, 1);
+                                reading.TemperatureC = celsius;
                         }
 
                         reading.CriticalTripPoint = (int?)TryGetUInt(obj, "CriticalTripPoint");
