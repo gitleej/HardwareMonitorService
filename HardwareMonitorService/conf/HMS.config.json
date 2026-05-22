@@ -23,6 +23,10 @@
       {
         "process_name": "HardwareMonitorService",
         "display_name": "HardwareMonitorService"
+      },
+      {
+        "process_name": "MyApp",
+        "display_name": "MyApp"
       }
     ]
   },

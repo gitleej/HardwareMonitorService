@@ -5,6 +5,8 @@ VisualStudioVersion = 17.14.36221.1 d17.14
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "HardwareMonitorService", "HardwareMonitorService\HardwareMonitorService.csproj", "{E6BBC754-53FD-4037-84C4-B04418A9594A}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "HardwareMonitorInfomationViewer", "HardwareMonitorInfomationViewer\HardwareMonitorInfomationViewer.csproj", "{C5D30C15-D71B-4683-A18A-58DEDF5E05CF}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -27,6 +29,18 @@ Global
 		{E6BBC754-53FD-4037-84C4-B04418A9594A}.Release|x64.Build.0 = Release|x64
 		{E6BBC754-53FD-4037-84C4-B04418A9594A}.Release|x86.ActiveCfg = Release|x86
 		{E6BBC754-53FD-4037-84C4-B04418A9594A}.Release|x86.Build.0 = Release|x86
+		{C5D30C15-D71B-4683-A18A-58DEDF5E05CF}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{C5D30C15-D71B-4683-A18A-58DEDF5E05CF}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{C5D30C15-D71B-4683-A18A-58DEDF5E05CF}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{C5D30C15-D71B-4683-A18A-58DEDF5E05CF}.Debug|x64.Build.0 = Debug|Any CPU
+		{C5D30C15-D71B-4683-A18A-58DEDF5E05CF}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{C5D30C15-D71B-4683-A18A-58DEDF5E05CF}.Debug|x86.Build.0 = Debug|Any CPU
+		{C5D30C15-D71B-4683-A18A-58DEDF5E05CF}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{C5D30C15-D71B-4683-A18A-58DEDF5E05CF}.Release|Any CPU.Build.0 = Release|Any CPU
+		{C5D30C15-D71B-4683-A18A-58DEDF5E05CF}.Release|x64.ActiveCfg = Release|Any CPU
+		{C5D30C15-D71B-4683-A18A-58DEDF5E05CF}.Release|x64.Build.0 = Release|Any CPU
+		{C5D30C15-D71B-4683-A18A-58DEDF5E05CF}.Release|x86.ActiveCfg = Release|Any CPU
+		{C5D30C15-D71B-4683-A18A-58DEDF5E05CF}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
