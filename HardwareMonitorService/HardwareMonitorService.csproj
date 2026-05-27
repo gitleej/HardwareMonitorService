@@ -155,9 +155,11 @@
     <Compile Include="Providers\MemoryUsageProvider.cs" />
     <Compile Include="Providers\MotherboardTemperatureProvider.cs" />
     <Compile Include="Providers\NetworkReachabilityProvider.cs" />
+    <Compile Include="Providers\NvidiaHardwareProvider.cs" />
     <Compile Include="Providers\NvidiaTemperatureProvider.cs" />
     <Compile Include="Providers\NvidiaVramProvider.cs" />
     <Compile Include="Providers\ProcessMonitorProvider.cs" />
+    <Compile Include="Providers\SubprocessOneShotRunner.cs" />
     <Compile Include="Service.cs">
       <SubType>Component</SubType>
     </Compile>

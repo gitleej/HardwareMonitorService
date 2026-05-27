@@ -169,7 +169,7 @@ using System.Management;
 
 namespace HardwareMonitorService.Providers
 {
-    public sealed class AcpiThermalZoneProvider
+    public sealed class AcpiThermalZoneProvider: IDisposable
     {
         public sealed class ThermalZoneReading
         {
@@ -180,6 +180,50 @@ namespace HardwareMonitorService.Providers
             public int? PassiveTripPoint { get; set; }
         }
 
+        // public IReadOnlyList<ThermalZoneReading> ReadAllZones()
+        // {
+        //     var result = new List<ThermalZoneReading>();
+        //
+        //     try
+        //     {
+        //         using (var searcher = new ManagementObjectSearcher(
+        //                    @"root\wmi",
+        //                    "SELECT * FROM MSAcpi_ThermalZoneTemperature"))
+        //         {
+        //             foreach (ManagementObject obj in searcher.Get())
+        //             {
+        //                 using (obj)
+        //                 {
+        //                     var reading = new ThermalZoneReading
+        //                     {
+        //                         InstanceName = TryGetString(obj, "InstanceName"),
+        //                         Name = TryGetString(obj, "Name")
+        //                     };
+        //
+        //                     var currentTemp = TryGetUInt(obj, "CurrentTemperature");
+        //
+        //                     if (currentTemp.HasValue)
+        //                     {
+        //                         var celsius = currentTemp.Value / 10.0 - 273.15;
+        //                         if (celsius >= -50 && celsius <= 150)
+        //                             reading.TemperatureC = celsius;
+        //                     }
+        //
+        //                     reading.CriticalTripPoint = (int?)TryGetUInt(obj, "CriticalTripPoint");
+        //                     reading.PassiveTripPoint = (int?)TryGetUInt(obj, "PassiveTripPoint");
+        //
+        //                     result.Add(reading);
+        //                 }
+        //             }
+        //         }
+        //     }
+        //     catch (Exception ex)
+        //     {
+        //         TkLog.Error($"ReadAllZones failed: {ex}");
+        //     }
+        //
+        //     return result;
+        // }
         public IReadOnlyList<ThermalZoneReading> ReadAllZones()
         {
             var result = new List<ThermalZoneReading>();
@@ -189,28 +233,34 @@ namespace HardwareMonitorService.Providers
                 using (var searcher = new ManagementObjectSearcher(
                            @"root\wmi",
                            "SELECT * FROM MSAcpi_ThermalZoneTemperature"))
+                // 【核心修复】将 Get() 返回的 Collection 使用 using 包裹起来
+                using (var collection = searcher.Get())
                 {
-                    foreach (ManagementObject obj in searcher.Get())
+                    foreach (ManagementObject obj in collection)
                     {
-                        var reading = new ThermalZoneReading
+                        // 这里的 using (obj) 保留，你写得很对，这也是必须的
+                        using (obj)
                         {
-                            InstanceName = TryGetString(obj, "InstanceName"),
-                            Name = TryGetString(obj, "Name")
-                        };
+                            var reading = new ThermalZoneReading
+                            {
+                                InstanceName = TryGetString(obj, "InstanceName"),
+                                Name = TryGetString(obj, "Name")
+                            };
 
-                        var currentTemp = TryGetUInt(obj, "CurrentTemperature");
+                            var currentTemp = TryGetUInt(obj, "CurrentTemperature");
 
-                        if (currentTemp.HasValue)
-                        {
-                            var celsius = currentTemp.Value / 10.0 - 273.15;
-                            if (celsius >= -50 && celsius <= 150)
-                                reading.TemperatureC = celsius;
+                            if (currentTemp.HasValue)
+                            {
+                                var celsius = currentTemp.Value / 10.0 - 273.15;
+                                if (celsius >= -50 && celsius <= 150)
+                                    reading.TemperatureC = celsius;
+                            }
+
+                            reading.CriticalTripPoint = (int?)TryGetUInt(obj, "CriticalTripPoint");
+                            reading.PassiveTripPoint = (int?)TryGetUInt(obj, "PassiveTripPoint");
+
+                            result.Add(reading);
                         }
-
-                        reading.CriticalTripPoint = (int?)TryGetUInt(obj, "CriticalTripPoint");
-                        reading.PassiveTripPoint = (int?)TryGetUInt(obj, "PassiveTripPoint");
-
-                        result.Add(reading);
                     }
                 }
             }
@@ -275,11 +325,14 @@ namespace HardwareMonitorService.Providers
         {
             try
             {
-                if (!HasProperty(obj, propertyName))
-                    return null;
-
+                // 直接尝试获取，如果不存在底层 WMI 会抛出异常，捕获即可
+                // 这样避免了每次都通过 LINQ 遍历所有 Properties
                 var value = obj[propertyName];
                 return value?.ToString();
+            }
+            catch (ManagementException) // 专门捕获 WMI 异常
+            {
+                return null;
             }
             catch
             {
@@ -291,19 +344,23 @@ namespace HardwareMonitorService.Providers
         {
             try
             {
-                if (!HasProperty(obj, propertyName))
-                    return null;
-
                 var value = obj[propertyName];
-                if (value == null)
-                    return null;
-
+                if (value == null) return null;
                 return Convert.ToUInt32(value);
+            }
+            catch (ManagementException)
+            {
+                return null;
             }
             catch
             {
                 return null;
             }
+        }
+
+        public void Dispose()
+        {
+            // TODO release managed resources here
         }
     }
 }

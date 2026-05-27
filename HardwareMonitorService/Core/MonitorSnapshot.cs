@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
+using HardwareMonitorService.Providers;
 
 namespace HardwareMonitorService.Core
 {
@@ -28,6 +29,8 @@ namespace HardwareMonitorService.Core
         public double? NvidiaVramUsagePercent { get; set; }
         public double? NvidiaVramUsedGB { get; set; }
         public double? NvidiaVramTotalGB { get; set; }
+
+        public List<NvidiaHardwareProvider.NvidiaHardwareReading> NvidiaHardwareReadings { get; } = new List<NvidiaHardwareProvider.NvidiaHardwareReading>();
 
         public List<DiskIoReading> DiskIoReadings { get; } = new List<DiskIoReading>();
         public List<NetworkReachabilityReading> NetworkReachabilityReadings { get; } = new List<NetworkReachabilityReading>();
@@ -78,5 +81,7 @@ namespace HardwareMonitorService.Core
         public double? CpuUsagePercent { get; set; }
         public double? WorkingSetMB { get; set; }
         public long? WorkingSetBytes { get; set; }
+        public double ? PrivateMemoryMB { get; set; }
+        public long? PrivateMemoryBytes { get; set; }
     }
 }

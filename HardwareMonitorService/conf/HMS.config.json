@@ -9,7 +9,7 @@
   "enable_nvidia_vram": true,
   "enable_disk_io_speed": true,
   "enable_network_reachability_monitor": true,
-  "enable_process_monitor": true,
+  "enable_process_monitor": false,
   "enable_sqlite_output": true,
   "enable_monitor_log_output": true,
   "network_reachability": {
@@ -21,12 +21,8 @@
   "process_monitor": {
     "targets": [
       {
-        "process_name": "HardwareMonitorService",
-        "display_name": "HardwareMonitorService"
-      },
-      {
-        "process_name": "MyApp",
-        "display_name": "MyApp"
+        "process_name": "TkLogServer",
+        "display_name": "TkLogServer"
       }
     ]
   },
@@ -51,6 +47,6 @@
       "TZ00",
       "TZ01"
     ],
-    "dump_all_zones_on_start": true
+    "dump_all_zones_on_start": false
   }
 }
