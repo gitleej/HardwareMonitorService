@@ -129,7 +129,9 @@ jobs:
           $deadline = (Get-Date).AddSeconds(30)
           while (!(Test-Path $db) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 500 }
           if (!(Test-Path $db)) { throw 'No snapshot database' }
+          $firstProcess = Get-Process -Id (Get-CimInstance Win32_Service -Filter "Name='$serviceName'").ProcessId
           Stop-Service $serviceName
+          if (!$firstProcess.WaitForExit(60000)) { throw 'First install process has not exited' }
           $config = "$installDir\conf\HMS.config.json"
           $settings = Get-Content $config -Raw | ConvertFrom-Json
           $settings.sqlite_output.retention_days = 2
@@ -153,7 +155,10 @@ jobs:
           "PASS normal upgrade: old PID $($oldService.ProcessId), new PID $($newService.ProcessId)"
           if ((Get-FileHash $config).Hash -ne $configHash) { throw 'Upgrade changed settings' }
           if ((Get-Item $db).CreationTimeUtc -ne $dbCreated) { throw 'Upgrade replaced the database' }
+          # The service reports STOPPED before its process finishes exiting.
+          $updatedProcess = Get-Process -Id $newService.ProcessId
           Stop-Service $serviceName
+          if (!$updatedProcess.WaitForExit(60000)) { throw 'Normal upgrade process has not exited' }
 
       - name: Verify forced shutdown of an unresponsive service and continued upgrade
         shell: pwsh
@@ -185,8 +190,10 @@ jobs:
           }
           '@ | Set-Content $probe -Encoding utf8
           $csc = "$env:WINDIR\Microsoft.NET\Framework\v4.0.30319\csc.exe"
-          & $csc /nologo /target:exe /r:System.ServiceProcess.dll "/out:$exe" $probe
+          $testBinary = Join-Path $env:RUNNER_TEMP 'SlowStop.exe'
+          & $csc /nologo /target:exe /r:System.ServiceProcess.dll "/out:$testBinary" $probe
           if ($LASTEXITCODE -ne 0) { throw 'Could not build slow-stop test service' }
+          Copy-Item $testBinary $exe -Force
           sc.exe failure $serviceName reset= 0 actions= restart/5000
           if ($LASTEXITCODE -ne 0) { throw 'Could not configure the test recovery action' }
           Start-Service $serviceName
