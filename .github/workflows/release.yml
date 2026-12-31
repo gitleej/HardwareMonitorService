@@ -59,10 +59,13 @@ jobs:
       - name: Build Release
         shell: pwsh
         run: |
+          $releaseDir = Join-Path $PWD "HardwareMonitorService\bin\InstallerRelease"
           msbuild .\HardwareMonitorService.sln `
-            /m `
+            /m:1 `
             /p:Configuration=Release `
-            /p:Platform="Any CPU" `
+            /p:Platform=x86 `
+            "/p:OutDir=$releaseDir\" `
+            /warnaserror `
             /p:Version=$env:RELEASE_VERSION `
             /p:AssemblyVersion=$env:RELEASE_VERSION.0 `
             /p:FileVersion=$env:RELEASE_VERSION.0 `
@@ -86,12 +89,47 @@ jobs:
 
           & "$env:ISSC_PATH" `
             "/DMyAppVersion=$env:RELEASE_VERSION" `
-            "/DMyAppName=HardwareMonitorService" `
             ".\installer\HardwareMonitorService.iss"
 
           if ($LASTEXITCODE -ne 0) {
             throw "Inno Setup compile failed with exit code $LASTEXITCODE"
           }
+
+      - name: Test clean install and upgrade on the Windows runner
+        shell: pwsh
+        run: |
+          $setup = (Resolve-Path ".\dist\setup\HardwareMonitorService-$env:RELEASE_VERSION-setup.exe").Path
+          $installDir = Join-Path $env:RUNNER_TEMP 'Hardware Monitor Test'
+          $serviceName = 'HardwareMonitorService'
+          if (Get-Service $serviceName -ErrorAction SilentlyContinue) { throw 'Service already exists on runner' }
+          function Install-Monitor {
+            $installer = Start-Process $setup -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=""$installDir""" -WindowStyle Hidden -Wait -PassThru
+            if ($installer.ExitCode -ne 0) { throw "Setup exited with $($installer.ExitCode)" }
+            $svc = Get-Service $serviceName
+            $svc.WaitForStatus('Running', [TimeSpan]::FromSeconds(30))
+            $actual = Get-CimInstance Win32_Service -Filter "Name='$serviceName'"
+            if ($actual.PathName -ne """$installDir\$serviceName.exe""") { throw 'Unexpected service path' }
+          }
+          Install-Monitor
+          foreach ($file in 'HardwareMonitorInfomationViewer.exe','WinRing0.dll','x86\SQLite.Interop.dll','conf\TkLog.config.json') {
+            if (!(Test-Path "$installDir\$file")) { throw "Missing $file" }
+          }
+          $db = "$installDir\data\monitor.db"
+          $deadline = (Get-Date).AddSeconds(30)
+          while (!(Test-Path $db) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 500 }
+          if (!(Test-Path $db)) { throw 'No snapshot database' }
+          Stop-Service $serviceName
+          $config = "$installDir\conf\HMS.config.json"
+          $settings = Get-Content $config -Raw | ConvertFrom-Json
+          $settings.sqlite_output.retention_days = 2
+          $settings | ConvertTo-Json -Depth 12 | Set-Content $config -Encoding utf8
+          $configHash = (Get-FileHash $config).Hash
+          $dbCreated = (Get-Item $db).CreationTimeUtc
+          Start-Service $serviceName
+          Install-Monitor
+          if ((Get-FileHash $config).Hash -ne $configHash) { throw 'Upgrade changed settings' }
+          if ((Get-Item $db).CreationTimeUtc -ne $dbCreated) { throw 'Upgrade replaced the database' }
+          Stop-Service $serviceName
 
       - name: Generate SHA256 checksum
         shell: pwsh

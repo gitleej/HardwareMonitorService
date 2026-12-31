@@ -9,7 +9,7 @@
 AppId={{7C2A5B2A-7E7A-4C6A-8A1B-9D7A4C5C2F31}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
-AppPublisher=YourCompany
+AppPublisher=gitleej
 DefaultDirName={commonpf}\{#MyAppName}
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
@@ -17,10 +17,10 @@ OutputDir=..\dist\setup
 OutputBaseFilename={#MyAppName}-{#MyAppVersion}-setup
 Compression=lzma2
 SolidCompression=yes
-ArchitecturesAllowed=x64
-ArchitecturesInstallIn64BitMode=x64
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
 PrivilegesRequired=admin
-UsePreviousAppDir=no
+UsePreviousAppDir=yes
 SetupLogging=yes
 WizardStyle=modern
 UninstallDisplayIcon={app}\{#MyAppName}.exe
@@ -33,30 +33,53 @@ Name: "{app}\conf"
 Name: "{app}\data"
 
 [Files]
-Source: "..\HardwareMonitorService\bin\Release\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: "*.pdb,*.xml"
-Source: "..\HardwareMonitorService\conf\*"; DestDir: "{app}\conf"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "..\HardwareMonitorService\Scripts\*"; DestDir: "{app}\scripts"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\HardwareMonitorService\bin\InstallerRelease\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: "*.pdb,*.xml,*.db,*.db-*,*.log,conf\*,data\*,scripts\*"
+Source: "..\HardwareMonitorService\bin\InstallerRelease\conf\*.json"; DestDir: "{app}\conf"; Flags: onlyifdoesntexist uninsneveruninstall
+Source: "..\HardwareMonitorService\Scripts\*.bat"; DestDir: "{app}\scripts"; Flags: ignoreversion
 
 [Code]
-procedure RunCmd(const CmdLine: string);
+function RunSc(const Args: string): Integer;
 var
-  ResultCode: Integer;
+  ExitCode: Integer;
 begin
-  Exec(ExpandConstant('{cmd}'), '/C ' + CmdLine, '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  if not Exec(ExpandConstant('{sys}\sc.exe'), Args, '', SW_HIDE, ewWaitUntilTerminated, ExitCode) then
+    RaiseException(SysErrorMessage(ExitCode));
+  Result := ExitCode;
+end;
+
+procedure StopMonitor;
+var
+  ExitCode: Integer;
+begin
+  ExitCode := RunSc('stop "{#MyServiceName}"');
+  if (ExitCode <> 0) and (ExitCode <> 1060) and (ExitCode <> 1062) then
+    RaiseException(SysErrorMessage(ExitCode));
+  if ExitCode = 0 then
+    Sleep(1500);
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  Result := '';
+  StopMonitor;
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
+var
+  Args: String;
+  ExitCode: Integer;
 begin
   if CurStep = ssPostInstall then
   begin
-    Sleep(1000);
-    RunCmd('sc stop "' + '{#MyServiceName}' + '"');
-    Sleep(1000);
-    RunCmd('sc delete "' + '{#MyServiceName}' + '"');
-    Sleep(1000);
-    RunCmd('sc create "' + '{#MyServiceName}' + '" binPath= "' + ExpandConstant('{app}\HardwareMonitorService.exe') + '" start= auto DisplayName= "' + '{#MyServiceName}' + '"');
-    Sleep(1000);
-    RunCmd('sc start "' + '{#MyServiceName}' + '"');
+    Args := '"{#MyServiceName}" binPath= "\"' + ExpandConstant('{app}\HardwareMonitorService.exe') + '\"" start= auto';
+    ExitCode := RunSc('create ' + Args);
+    if ExitCode = 1073 then
+      ExitCode := RunSc('config ' + Args);
+    if ExitCode <> 0 then
+      RaiseException(SysErrorMessage(ExitCode));
+    ExitCode := RunSc('start "{#MyServiceName}"');
+    if ExitCode <> 0 then
+      RaiseException(SysErrorMessage(ExitCode));
   end;
 end;
 
@@ -64,8 +87,7 @@ procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
   if CurUninstallStep = usUninstall then
   begin
-    RunCmd('sc stop "' + '{#MyServiceName}' + '"');
-    Sleep(1000);
-    RunCmd('sc delete "' + '{#MyServiceName}' + '"');
+    StopMonitor;
+    RunSc('delete "{#MyServiceName}"');
   end;
 end;
