@@ -14,6 +14,7 @@ namespace HardwareMonitorNvidiaCollector
         {
             try
             {
+                Console.OutputEncoding = new System.Text.UTF8Encoding(false);
                 Directory.SetCurrentDirectory(AppDomain.CurrentDomain.BaseDirectory);
 
                 var collector = new NvidiaCollector();

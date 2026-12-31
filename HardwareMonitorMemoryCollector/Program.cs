@@ -12,6 +12,7 @@ namespace HardwareMonitorMemoryCollector
         {
             try
             {
+                Console.OutputEncoding = new System.Text.UTF8Encoding(false);
                 Directory.SetCurrentDirectory(AppDomain.CurrentDomain.BaseDirectory);
 
                 var reading = MemoryCollector.ReadCurrent();

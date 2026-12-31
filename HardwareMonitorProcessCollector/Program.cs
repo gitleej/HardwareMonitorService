@@ -15,6 +15,7 @@ namespace HardwareMonitorProcessCollector
         {
             try
             {
+                Console.OutputEncoding = new System.Text.UTF8Encoding(false);
                 Directory.SetCurrentDirectory(AppDomain.CurrentDomain.BaseDirectory);
 
                 var requestJson = Console.In.ReadToEnd();

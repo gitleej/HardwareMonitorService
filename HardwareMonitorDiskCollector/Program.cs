@@ -15,6 +15,7 @@ namespace HardwareMonitorDiskCollector
         {
             try
             {
+                Console.OutputEncoding = new System.Text.UTF8Encoding(false);
                 Directory.SetCurrentDirectory(AppDomain.CurrentDomain.BaseDirectory);
 
                 var requestJson = Console.In.ReadToEnd();
@@ -23,12 +24,15 @@ namespace HardwareMonitorDiskCollector
                     : JsonConvert.DeserializeObject<DiskCollectorRequest>(requestJson) ?? new DiskCollectorRequest();
 
                 var collector = new DiskCollector();
-                var items = collector.ReadCurrent(Math.Max(100, request.SampleIntervalMs));
+                var items = collector.ReadCurrent(Math.Max(100, request.SampleIntervalMs), out string warning);
+                if (warning != null)
+                    Console.Error.WriteLine(warning);
 
                 var resp = new DiskCollectorResponse
                 {
-                    Ok = true,
-                    Items = items?.ToList() ?? new List<DiskIoReading>()
+                    Ok = items.Count > 0,
+                    Error = warning,
+                    Items = items.ToList()
                 };
 
                 Console.WriteLine(JsonConvert.SerializeObject(resp, Newtonsoft.Json.Formatting.None));
@@ -76,14 +80,30 @@ namespace HardwareMonitorDiskCollector
             }
         }
 
-        public IReadOnlyList<DiskIoReading> ReadCurrent(int sampleIntervalMs)
+        private static bool IsCounterError(Exception ex)
         {
+            return ex is InvalidOperationException || ex is System.ComponentModel.Win32Exception ||
+                   ex is UnauthorizedAccessException || ex is System.Security.SecurityException ||
+                   ex is ArgumentException || ex is IOException || ex is FormatException;
+        }
+
+        public IReadOnlyList<DiskIoReading> ReadCurrent(int sampleIntervalMs, out string warning)
+        {
+            warning = null;
             var sets = new List<DiskCounterSet>();
 
             try
             {
-                var category = new PerformanceCounterCategory("PhysicalDisk");
-                var instances = category.GetInstanceNames() ?? Array.Empty<string>();
+                string[] instances;
+                try
+                {
+                    instances = new PerformanceCounterCategory("PhysicalDisk").GetInstanceNames() ?? Array.Empty<string>();
+                }
+                catch (Exception ex) when (IsCounterError(ex))
+                {
+                    warning = $"磁盘性能计数器 PhysicalDisk 枚举失败，跳过本次采集。{ex.GetType().Name}: {ex.Message}";
+                    return Array.Empty<DiskIoReading>();
+                }
 
                 var diskInstances = instances
                     .Where(x => !string.Equals(x, "_Total", StringComparison.OrdinalIgnoreCase))
@@ -94,25 +114,27 @@ namespace HardwareMonitorDiskCollector
 
                 foreach (var instance in diskInstances)
                 {
+                    var set = new DiskCounterSet { Name = instance };
                     try
                     {
-                        var read = new PerformanceCounter("PhysicalDisk", "Disk Read Bytes/sec", instance, true);
-                        var write = new PerformanceCounter("PhysicalDisk", "Disk Write Bytes/sec", instance, true);
-                        _ = read.NextValue();
-                        _ = write.NextValue();
-
-                        sets.Add(new DiskCounterSet
-                        {
-                            Name = instance,
-                            ReadCounter = read,
-                            WriteCounter = write
-                        });
+                        set.ReadCounter = new PerformanceCounter("PhysicalDisk", "Disk Read Bytes/sec", instance, true);
+                        set.WriteCounter = new PerformanceCounter("PhysicalDisk", "Disk Write Bytes/sec", instance, true);
+                        set.ReadCounter.NextValue();
+                        set.WriteCounter.NextValue();
+                        sets.Add(set);
                     }
-                    catch
+                    catch (Exception ex) when (IsCounterError(ex))
                     {
+                        set.Dispose();
+                        warning = warning ?? $"磁盘 {instance} 性能计数器初始化失败。{ex.Message}";
                     }
                 }
 
+                if (sets.Count == 0)
+                {
+                    warning = warning ?? "PhysicalDisk 未找到可用的磁盘实例，跳过本次采集。";
+                    return Array.Empty<DiskIoReading>();
+                }
                 Thread.Sleep(sampleIntervalMs);
 
                 var result = new List<DiskIoReading>();
@@ -130,8 +152,9 @@ namespace HardwareMonitorDiskCollector
                             WriteMBps = Math.Round(writeMBps, 3)
                         });
                     }
-                    catch
+                    catch (Exception ex) when (IsCounterError(ex))
                     {
+                        warning = warning ?? $"磁盘 {set.Name} 性能计数器读取失败。{ex.Message}";
                     }
                 }
 
