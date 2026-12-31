@@ -15,6 +15,7 @@ using Newtonsoft.Json;
 
 namespace HardwareMonitorInfomationViewer
 {
+    /// <summary>显示指定时间范围内的硬件、网络和进程监控曲线。</summary>
     public partial class MainForm : Form
     {
         private readonly string _dbPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "data", "monitor.db");
@@ -32,6 +33,7 @@ namespace HardwareMonitorInfomationViewer
             public static readonly Color TextColor = Color.FromArgb(220, 220, 225);   // 图表文字颜色
         }
 
+        /// <summary>初始化图表样式、时间选择器和只读数据库连接参数。</summary>
         public MainForm()
         {
             InitializeComponent();
@@ -277,345 +279,178 @@ namespace HardwareMonitorInfomationViewer
             return dt;
         }
 
-        private void VisualizeCpu(Chart chart, DataTable dt)
+        private static string ReadText(DataRow row, string column)
         {
-            chart.SuspendLayout(); // 阻止渲染卡顿关键点 1
-            chart.Series.Clear();
-            chart.ChartAreas[0].AxisY.Title = "占用率 (%)";
-            chart.ChartAreas[0].AxisY2.Title = "温度 (°C)";
-            chart.ChartAreas[0].AxisY2.Enabled = AxisEnabled.True;
+            return row.Table.Columns.Contains(column) ? row[column].ToString() : null;
+        }
 
-            void AddSeries(string col, string name, bool isSecondary)
+        private static double? ReadNumber(DataRow row, string column)
+        {
+            if (!row.Table.Columns.Contains(column) || row.IsNull(column)) return null;
+            if (row[column] is double value) return value;
+            return double.TryParse(ReadText(row, column), out double number) ? number : (double?)null;
+        }
+
+        private static List<T> ReadItems<T>(DataRow row, string column) where T : class
+        {
+            var json = ReadText(row, column);
+            if (!string.IsNullOrWhiteSpace(json) && json != "[]")
             {
-                var s = chart.Series.Add(name);
-                s.ChartType = SeriesChartType.Line; // 去除平滑曲线，改回高性能直线
-                s.XValueType = ChartValueType.DateTime;
-                if (isSecondary) s.YAxisType = AxisType.Secondary;
-
-                foreach (DataRow row in dt.Rows)
+                try
                 {
-                    DateTime localTime = DateTime.Parse(row["snapshot_utc"].ToString()).ToLocalTime();
-                    s.Points.AddXY(localTime, row[col]);
+                    var items = JsonConvert.DeserializeObject<List<T>>(json);
+                    if (items != null)
+                    {
+                        items.RemoveAll(item => item == null);
+                        return items;
+                    }
+                }
+                catch (JsonException)
+                {
+                    // 单条快照损坏时继续显示同一时间范围内的其他记录。
                 }
             }
+            return new List<T>();
+        }
 
-            AddSeries("cpu_usage_percent", "CPU 占用率", false);
-            AddSeries("motherboard_temp_c", "主板温度", true);
-            AddSeries("cpu_selected_temp_c", "CPU 温度", true);
+        private static void AddPoint(Chart chart, string name, DateTime time, double? value,
+            AxisType axis = AxisType.Primary, ChartDashStyle dash = ChartDashStyle.Solid,
+            SeriesChartType type = SeriesChartType.Line)
+        {
+            var series = chart.Series.FindByName(name);
+            if (!value.HasValue || double.IsNaN(value.Value) || double.IsInfinity(value.Value))
+            {
+                // 仅为已有曲线标记断点，避免全空序列参与坐标轴范围计算。
+                if (series != null)
+                    series.Points.Add(new DataPoint(time.ToOADate(), 0) { IsEmpty = true });
+                return;
+            }
 
-            ApplyHighContrastStyle(chart);
-            chart.ResumeLayout(); // 阻止渲染卡顿关键点 2
-            chart.Invalidate();
+            if (series == null)
+            {
+                series = chart.Series.Add(name);
+                series.ChartType = type;
+                series.XValueType = ChartValueType.DateTime;
+                series.YAxisType = axis;
+                series.BorderDashStyle = dash;
+            }
+            series.Points.AddXY(time, value.Value);
+        }
+
+        private void DrawChart(Chart chart, DataTable table, string primary, string secondary,
+            Action<DataRow, DateTime> addRow)
+        {
+            chart.SuspendLayout();
+            try
+            {
+                chart.Series.Clear();
+                var area = chart.ChartAreas[0];
+                area.AxisY.Title = primary;
+                area.AxisY2.Title = secondary;
+                area.AxisY.Enabled = AxisEnabled.Auto;
+                area.AxisY2.Enabled = AxisEnabled.Auto;
+
+                foreach (DataRow row in table.Rows)
+                {
+                    if (DateTime.TryParse(ReadText(row, "snapshot_utc"), out DateTime time) &&
+                        time.Year >= 100 && time.Year < 9999)
+                        addRow(row, time.ToLocalTime());
+                }
+
+                ApplyHighContrastStyle(chart);
+            }
+            finally
+            {
+                chart.ResumeLayout();
+                chart.Invalidate();
+            }
+        }
+
+        private void VisualizeCpu(Chart chart, DataTable dt)
+        {
+            DrawChart(chart, dt, "占用率 (%)", "温度 (°C)", (row, time) =>
+            {
+                AddPoint(chart, "CPU 占用率", time, ReadNumber(row, "cpu_usage_percent"));
+                AddPoint(chart, "主板温度", time, ReadNumber(row, "motherboard_temp_c"), AxisType.Secondary);
+                AddPoint(chart, "CPU 温度", time, ReadNumber(row, "cpu_selected_temp_c"), AxisType.Secondary);
+            });
         }
 
         private void VisualizeMemory(Chart chart, DataTable dt)
         {
-            chart.SuspendLayout();
-            chart.Series.Clear();
-            chart.ChartAreas[0].AxisY.Title = "占用率 (%)";
-            chart.ChartAreas[0].AxisY2.Title = "已用内存 (GB)";
-            chart.ChartAreas[0].AxisY2.Enabled = AxisEnabled.True;
-
-            void AddSeries(string col, string name, bool isSecondary)
+            DrawChart(chart, dt, "占用率 (%)", "已用内存 (GB)", (row, time) =>
             {
-                var s = chart.Series.Add(name);
-                s.ChartType = SeriesChartType.Line;
-                s.XValueType = ChartValueType.DateTime;
-                if (isSecondary) s.YAxisType = AxisType.Secondary;
-
-                foreach (DataRow row in dt.Rows)
-                {
-                    DateTime localTime = DateTime.Parse(row["snapshot_utc"].ToString()).ToLocalTime();
-                    s.Points.AddXY(localTime, row[col]);
-                }
-            }
-
-            AddSeries("physical_memory_usage_percent", "物理内存 %", false);
-            AddSeries("virtual_memory_usage_percent", "虚拟内存 %", false);
-            AddSeries("physical_memory_used_gb", "物理已用 GB", true);
-            AddSeries("virtual_memory_used_gb", "虚拟已用 GB", true);
-
-            ApplyHighContrastStyle(chart);
-            chart.ResumeLayout();
-            chart.Invalidate();
+                AddPoint(chart, "物理内存 %", time, ReadNumber(row, "physical_memory_usage_percent"));
+                AddPoint(chart, "虚拟内存 %", time, ReadNumber(row, "virtual_memory_usage_percent"));
+                AddPoint(chart, "物理已用 GB", time, ReadNumber(row, "physical_memory_used_gb"), AxisType.Secondary);
+                AddPoint(chart, "虚拟已用 GB", time, ReadNumber(row, "virtual_memory_used_gb"), AxisType.Secondary);
+            });
         }
 
-        // private void VisualizeGpu(Chart chart, DataTable dt)
-        // {
-        //     chart.SuspendLayout();
-        //     chart.Series.Clear();
-        //     chart.ChartAreas[0].AxisY.Title = "温度 (°C)";
-        //     chart.ChartAreas[0].AxisY2.Title = "显存 (%)";
-        //     chart.ChartAreas[0].AxisY2.Enabled = AxisEnabled.True;
-        //
-        //     var sTemp = chart.Series.Add("GPU 温度");
-        //     sTemp.ChartType = SeriesChartType.Line;
-        //     sTemp.XValueType = ChartValueType.DateTime;
-        //
-        //     var sVram = chart.Series.Add("显存使用 %");
-        //     sVram.ChartType = SeriesChartType.Line;
-        //     sVram.XValueType = ChartValueType.DateTime;
-        //     sVram.YAxisType = AxisType.Secondary;
-        //
-        //     foreach (DataRow row in dt.Rows)
-        //     {
-        //         DateTime localTime = DateTime.Parse(row["snapshot_utc"].ToString()).ToLocalTime();
-        //         sTemp.Points.AddXY(localTime, row["nvidia_temp_c"]);
-        //         sVram.Points.AddXY(localTime, row["nvidia_vram_usage_percent"]);
-        //     }
-        //
-        //     ApplyHighContrastStyle(chart);
-        //     chart.ResumeLayout();
-        //     chart.Invalidate();
-        // }
         private void VisualizeGpu(Chart chart, DataTable dt)
         {
-            chart.SuspendLayout();
-            chart.Series.Clear();
-
-            // 初始化主副 Y 轴
-            chart.ChartAreas[0].AxisY.Title = "温度 (°C)";
-            chart.ChartAreas[0].AxisY2.Title = "显存 (%)";
-            chart.ChartAreas[0].AxisY2.Enabled = AxisEnabled.True;
-
-            foreach (DataRow row in dt.Rows)
+            DrawChart(chart, dt, "温度 (°C)", "显存 (%)", (row, time) =>
             {
-                DateTime localTime = DateTime.Parse(row["snapshot_utc"].ToString()).ToLocalTime();
-                string json = row["nvidia_json"]?.ToString();
-
-                // 核心逻辑：优先尝试解析新版多显卡 JSON 结构
-                if (!string.IsNullOrEmpty(json) && json != "[]")
+                var gpus = ReadItems<NvidiaInfo>(row, "nvidia_json");
+                if (gpus.Count == 0)
                 {
-                    var gpus = JsonConvert.DeserializeObject<List<NvidiaInfo>>(json);
-                    if (gpus == null) continue;
-
-                    int index = 0;
-                    foreach (var gpu in gpus)
-                    {
-                        string tName = $"[{gpu.name} {index}] 温度";
-                        string vName = $"[{gpu.name} {index}] 显存 %";
-
-                        // 动态创建或绑定温度 Series (主 Y 轴)
-                        if (gpu.temp_c.HasValue)
-                        {
-                            if (chart.Series.FindByName(tName) == null)
-                            {
-                                var s = chart.Series.Add(tName);
-                                s.ChartType = SeriesChartType.Line;
-                                s.XValueType = ChartValueType.DateTime;
-                                s.YAxisType = AxisType.Primary;
-                            }
-                            chart.Series[tName].Points.AddXY(localTime, gpu.temp_c.Value);
-                        }
-
-                        // 动态创建或绑定显存 Series (副 Y 轴，使用虚线区分)
-                        if (gpu.vram_usage_percent.HasValue)
-                        {
-                            if (chart.Series.FindByName(vName) == null)
-                            {
-                                var s = chart.Series.Add(vName);
-                                s.ChartType = SeriesChartType.Line;
-                                s.XValueType = ChartValueType.DateTime;
-                                s.YAxisType = AxisType.Secondary;
-                                s.BorderDashStyle = ChartDashStyle.Dash;
-                            }
-                            chart.Series[vName].Points.AddXY(localTime, gpu.vram_usage_percent.Value);
-                        }
-
-                        index++;
-                    }
+                    AddPoint(chart, "GPU 温度 (旧数据)", time, ReadNumber(row, "nvidia_temp_c"));
+                    AddPoint(chart, "显存使用 % (旧数据)", time, ReadNumber(row, "nvidia_vram_usage_percent"),
+                        AxisType.Secondary, ChartDashStyle.Dash);
                 }
-                else
+
+                for (int i = 0; i < gpus.Count; i++)
                 {
-                    // 向下兼容逻辑：如果没有 JSON 数据，则尝试读取旧版表结构的标量列
-                    if (row["nvidia_temp_c"] != DBNull.Value || row["nvidia_vram_usage_percent"] != DBNull.Value)
-                    {
-                        string oldTempName = "GPU 温度 (旧数据)";
-                        string oldVramName = "显存使用 % (旧数据)";
-
-                        if (row["nvidia_temp_c"] != DBNull.Value)
-                        {
-                            if (chart.Series.FindByName(oldTempName) == null)
-                            {
-                                var s = chart.Series.Add(oldTempName);
-                                s.ChartType = SeriesChartType.Line;
-                                s.XValueType = ChartValueType.DateTime;
-                                s.YAxisType = AxisType.Primary;
-                            }
-                            chart.Series[oldTempName].Points.AddXY(localTime, Convert.ToDouble(row["nvidia_temp_c"]));
-                        }
-
-                        if (row["nvidia_vram_usage_percent"] != DBNull.Value)
-                        {
-                            if (chart.Series.FindByName(oldVramName) == null)
-                            {
-                                var s = chart.Series.Add(oldVramName);
-                                s.ChartType = SeriesChartType.Line;
-                                s.XValueType = ChartValueType.DateTime;
-                                s.YAxisType = AxisType.Secondary;
-                                s.BorderDashStyle = ChartDashStyle.Dash;
-                            }
-                            chart.Series[oldVramName].Points.AddXY(localTime, Convert.ToDouble(row["nvidia_vram_usage_percent"]));
-                        }
-                    }
+                    var gpu = gpus[i];
+                    string label = $"[{gpu.name} {i}]";
+                    AddPoint(chart, $"{label} 温度", time, gpu.temp_c);
+                    AddPoint(chart, $"{label} 显存 %", time, gpu.vram_usage_percent, AxisType.Secondary, ChartDashStyle.Dash);
                 }
-            }
-
-            ApplyHighContrastStyle(chart);
-            chart.ResumeLayout();
-            chart.Invalidate();
+            });
         }
 
         private void VisualizeDisk(Chart chart, DataTable dt)
         {
-            chart.SuspendLayout();
-            chart.Series.Clear();
-            chart.ChartAreas[0].AxisY.Title = "吞吐量 (MB/s)";
-
-            foreach (DataRow row in dt.Rows)
+            DrawChart(chart, dt, "吞吐量 (MB/s)", "", (row, time) =>
             {
-                string json = row["disk_json"]?.ToString();
-                if (string.IsNullOrEmpty(json)) continue;
-
-                var disks = JsonConvert.DeserializeObject<List<DiskInfo>>(json);
-                DateTime localTime = DateTime.Parse(row["snapshot_utc"].ToString()).ToLocalTime();
-
-                foreach (var disk in disks)
+                foreach (var disk in ReadItems<DiskInfo>(row, "disk_json"))
                 {
-                    string rName = $"[盘符 {disk.name}] 读取";
-                    string wName = $"[盘符 {disk.name}] 写入";
-
-                    if (chart.Series.FindByName(rName) == null)
-                    {
-                        var s = chart.Series.Add(rName);
-                        s.ChartType = SeriesChartType.Line;
-                        s.XValueType = ChartValueType.DateTime;
-                    }
-                    if (chart.Series.FindByName(wName) == null)
-                    {
-                        var s = chart.Series.Add(wName);
-                        s.ChartType = SeriesChartType.Line;
-                        s.XValueType = ChartValueType.DateTime;
-                        s.BorderDashStyle = ChartDashStyle.Dash;
-                    }
-
-                    chart.Series[rName].Points.AddXY(localTime, disk.read_mbps);
-                    chart.Series[wName].Points.AddXY(localTime, disk.write_mbps);
+                    AddPoint(chart, $"[盘符 {disk.name}] 读取", time, disk.read_mbps);
+                    AddPoint(chart, $"[盘符 {disk.name}] 写入", time, disk.write_mbps, AxisType.Primary, ChartDashStyle.Dash);
                 }
-            }
-
-            ApplyHighContrastStyle(chart);
-            chart.ResumeLayout();
-            chart.Invalidate();
+            });
         }
 
         private void VisualizePing(Chart chart, DataTable dt)
         {
-            chart.SuspendLayout();
-            chart.Series.Clear();
-            chart.ChartAreas[0].AxisY.Title = "状态网络可达";
-            chart.ChartAreas[0].AxisY2.Title = "网络延迟 (ms)";
-            chart.ChartAreas[0].AxisY.Minimum = -0.1;
-            chart.ChartAreas[0].AxisY.Maximum = 1.1;
-            chart.ChartAreas[0].AxisY.Interval = 1;
-            chart.ChartAreas[0].AxisY2.Enabled = AxisEnabled.True;
-
-            foreach (DataRow row in dt.Rows)
+            var axis = chart.ChartAreas[0].AxisY;
+            axis.Minimum = -0.1;
+            axis.Maximum = 1.1;
+            axis.Interval = 1;
+            DrawChart(chart, dt, "状态网络可达", "网络延迟 (ms)", (row, time) =>
             {
-                string json = row["ping_json"]?.ToString();
-                if (string.IsNullOrEmpty(json)) continue;
-
-                var pings = JsonConvert.DeserializeObject<List<PingInfo>>(json);
-                DateTime localTime = DateTime.Parse(row["snapshot_utc"].ToString()).ToLocalTime();
-
-                foreach (var ping in pings)
+                foreach (var ping in ReadItems<PingInfo>(row, "ping_json"))
                 {
-                    string rName = $"{ping.target} 可达性";
-                    string tName = $"{ping.target} 延迟";
-
-                    if (chart.Series.FindByName(rName) == null)
-                    {
-                        var s = chart.Series.Add(rName);
-                        s.ChartType = SeriesChartType.StepLine; // 状态切换保持 StepLine 表达最精准
-                        s.XValueType = ChartValueType.DateTime;
-                    }
-                    if (chart.Series.FindByName(tName) == null)
-                    {
-                        var s = chart.Series.Add(tName);
-                        s.ChartType = SeriesChartType.Line;
-                        s.XValueType = ChartValueType.DateTime;
-                        s.YAxisType = AxisType.Secondary;
-                        s.BorderDashStyle = ChartDashStyle.Dash;
-                    }
-
-                    chart.Series[rName].Points.AddXY(localTime, ping.is_reachable ? 1 : 0);
-
-                    if (ping.roundtrip_ms.HasValue)
-                        chart.Series[tName].Points.AddXY(localTime, ping.roundtrip_ms.Value);
-                    else
-                        chart.Series[tName].Points.AddXY(localTime, double.NaN);
+                    if (ping.is_reachable.HasValue)
+                        AddPoint(chart, $"{ping.target} 可达性", time, ping.is_reachable.Value ? 1 : 0,
+                            type: SeriesChartType.StepLine);
+                    AddPoint(chart, $"{ping.target} 延迟", time, ping.roundtrip_ms, AxisType.Secondary, ChartDashStyle.Dash);
                 }
-            }
-
-            ApplyHighContrastStyle(chart);
-            chart.ResumeLayout();
-            chart.Invalidate();
+            });
         }
 
         private void VisualizeProcess(Chart chart, DataTable dt)
         {
-            chart.SuspendLayout();
-            chart.Series.Clear();
-            chart.ChartAreas[0].AxisY.Title = "CPU 占用 (%)";
-            chart.ChartAreas[0].AxisY2.Title = "内存分配 (MB)";
-            chart.ChartAreas[0].AxisY2.Enabled = AxisEnabled.True;
-
-            foreach (DataRow row in dt.Rows)
+            DrawChart(chart, dt, "CPU 占用 (%)", "内存分配 (MB)", (row, time) =>
             {
-                string json = row["process_json"]?.ToString();
-                if (string.IsNullOrEmpty(json)) continue;
-
-                var processes = JsonConvert.DeserializeObject<List<ProcessInfo>>(json);
-                DateTime localTime = DateTime.Parse(row["snapshot_utc"].ToString()).ToLocalTime();
-
-                foreach (var proc in processes)
+                foreach (var proc in ReadItems<ProcessInfo>(row, "process_json"))
                 {
-                    string cName = $"{proc.display_name} CPU";
-                    string mName = $"{proc.display_name} 物理内存";
-                    string pName = $"{proc.display_name} 虚拟内存";
-
-                    if (chart.Series.FindByName(cName) == null)
-                    {
-                        var s = chart.Series.Add(cName);
-                        s.ChartType = SeriesChartType.Line;
-                        s.XValueType = ChartValueType.DateTime;
-                    }
-                    if (chart.Series.FindByName(mName) == null)
-                    {
-                        var s = chart.Series.Add(mName);
-                        s.ChartType = SeriesChartType.Line;
-                        s.XValueType = ChartValueType.DateTime;
-                        s.YAxisType = AxisType.Secondary;
-                        s.BorderDashStyle = ChartDashStyle.Dash;
-                    }
-                    if (chart.Series.FindByName(pName) == null)
-                    {
-                        var s = chart.Series.Add(pName);
-                        s.ChartType = SeriesChartType.Line;
-                        s.XValueType = ChartValueType.DateTime;
-                        s.YAxisType = AxisType.Secondary;
-                        s.BorderDashStyle = ChartDashStyle.Dot;
-                    }
-
-                    chart.Series[cName].Points.AddXY(localTime, proc.cpu_usage_percent);
-                    chart.Series[mName].Points.AddXY(localTime, proc.working_set_mb);
-                    chart.Series[pName].Points.AddXY(localTime, proc.private_mb);
+                    string name = string.IsNullOrWhiteSpace(proc.display_name) ? proc.process_name : proc.display_name;
+                    AddPoint(chart, $"{name} CPU", time, proc.cpu_usage_percent);
+                    AddPoint(chart, $"{name} 物理内存", time, proc.working_set_mb, AxisType.Secondary, ChartDashStyle.Dash);
+                    AddPoint(chart, $"{name} 虚拟内存", time, proc.private_mb, AxisType.Secondary, ChartDashStyle.Dot);
                 }
-            }
-
-            ApplyHighContrastStyle(chart);
-            chart.ResumeLayout();
-            chart.Invalidate();
+            });
         }
 
         private Color[] GenerateHighContrastColors(int count)
@@ -704,7 +539,7 @@ namespace HardwareMonitorInfomationViewer
             chart.MouseClick += (s, e) =>
             {
                 HitTestResult result = chart.HitTest(e.X, e.Y);
-                if (result.ChartElementType == ChartElementType.LegendItem)
+                if (result.ChartElementType == ChartElementType.LegendItem && result.Series != null)
                 {
                     string seriesName = result.Series.Name;
                     var series = chart.Series.FindByName(seriesName);
@@ -723,49 +558,73 @@ namespace HardwareMonitorInfomationViewer
         }
 
         // 内部实体数据结构保持不变
+        /// <summary>磁盘快照中单个性能计数器实例的吞吐量。</summary>
         public class DiskInfo
         {
+            /// <summary>磁盘实例名称，可能包含磁盘编号和盘符。</summary>
             [JsonProperty("name")] public string name { get; set; }
-            [JsonProperty("read_mbps")] public double read_mbps { get; set; }
-            [JsonProperty("write_mbps")] public double write_mbps { get; set; }
+            /// <summary>每秒读取的兆字节数，缺少读数时为空。</summary>
+            [JsonProperty("read_mbps")] public double? read_mbps { get; set; }
+            /// <summary>每秒写入的兆字节数，缺少读数时为空。</summary>
+            [JsonProperty("write_mbps")] public double? write_mbps { get; set; }
         }
 
+        /// <summary>快照中一张 NVIDIA 显卡的温度和显存读数。</summary>
         public class NvidiaInfo
         {
+            /// <summary>显卡名称，用于标识对应的温度和显存曲线。</summary>
             [JsonProperty("name")]
             public string name { get; set; }
 
             // 使用可空类型 (double?)，兼容由于配置开关关闭导致对应 JSON 字段为 null 的情况
+            /// <summary>显卡温度（摄氏度）。</summary>
             [JsonProperty("temp_c")]
             public double? temp_c { get; set; }
 
+            /// <summary>显存使用率（百分比）。</summary>
             [JsonProperty("vram_usage_percent")]
             public double? vram_usage_percent { get; set; }
 
+            /// <summary>已使用的显存容量（GB）。</summary>
             [JsonProperty("vram_used_gb")]
             public double? vram_used_gb { get; set; }
 
+            /// <summary>显存总容量（GB）。</summary>
             [JsonProperty("vram_total_gb")]
             public double? vram_total_gb { get; set; }
         }
 
+        /// <summary>单个监测目标的 Ping 结果。</summary>
         public class PingInfo
         {
+            /// <summary>接受 Ping 探测的主机名或 IP 地址。</summary>
             [JsonProperty("target")] public string target { get; set; }
+            /// <summary>探测往返时间（毫秒），未收到有效响应时为空。</summary>
             [JsonProperty("roundtrip_ms")] public double? roundtrip_ms { get; set; }
-            [JsonProperty("is_reachable")] public bool is_reachable { get; set; }
+            /// <summary>本次探测是否可达，缺少状态时为空。</summary>
+            [JsonProperty("is_reachable")] public bool? is_reachable { get; set; }
+            /// <summary>采集器返回的 Ping 状态说明。</summary>
             [JsonProperty("status")] public string status { get; set; }
         }
 
+        /// <summary>同一监控目标下各进程实例的资源用量汇总。</summary>
         public class ProcessInfo
         {
+            /// <summary>用于匹配进程实例的名称。</summary>
             [JsonProperty("process_name")] public string process_name { get; set; }
+            /// <summary>进程在图例中的显示名称。</summary>
             [JsonProperty("display_name")] public string display_name { get; set; }
+            /// <summary>匹配进程的 CPU 占用率（百分比）。</summary>
             [JsonProperty("cpu_usage_percent")] public double? cpu_usage_percent { get; set; }
+            /// <summary>采样时是否存在匹配的进程。</summary>
             [JsonProperty("is_running")] public bool is_running { get; set; }
+            /// <summary>本次采样匹配到的进程实例数。</summary>
             [JsonProperty("instance_count")] public int instance_count { get; set; }
+            /// <summary>各实例的工作集总量（MB）。</summary>
             [JsonProperty("working_set_mb")] public double? working_set_mb { get; set; }
+            /// <summary>各实例的专用内存总量（MB）。</summary>
             [JsonProperty("private_mb")] public double? private_mb { get; set; }
+            /// <summary>参与本次统计的进程 ID 列表。</summary>
             [JsonProperty("pids")] public List<int> pids { get; set; }
         }
     }
