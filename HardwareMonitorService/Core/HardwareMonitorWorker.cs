@@ -510,7 +510,7 @@
 //                     if (_config?.enable_monitor_log_output ?? true)
 //                     {
 //                         TkLog.Info(
-//                             $"SQLite retention cleanup finished. cutoffUtc={cutoffUtc:O}, " +
+//                             $"过期监控信息清理完成。SQLite retention cleanup finished. cutoffUtc={cutoffUtc:O}, " +
 //                             $"deletedMetric={result.MetricDeletedRows}, deletedPing={result.PingDeletedRows}, " +
 //                             $"deletedProcess={result.ProcessDeletedRows}, vacuum={result.VacuumExecuted}");
 //                     }
@@ -927,6 +927,7 @@ using static HardwareMonitorService.Providers.NvidiaHardwareProvider;
 
 namespace HardwareMonitorService.Core
 {
+    /// <summary>按配置调度硬件采样、快照输出、数据清理和健康检查。</summary>
     public sealed class HardwareMonitorWorker : IDisposable
     {
         private readonly string _baseDir;
@@ -967,6 +968,7 @@ namespace HardwareMonitorService.Core
         private int _consecutiveFailures;
         private int _watchdogStrikes;
 
+        /// <summary>根据程序所在目录确定监控配置路径并创建配置管理器。</summary>
         public HardwareMonitorWorker()
         {
             _baseDir = AppDomain.CurrentDomain.BaseDirectory;
@@ -974,6 +976,7 @@ namespace HardwareMonitorService.Core
             _configManager = new ConfigManager(_configPath);
         }
 
+        /// <summary>加载并监听配置，初始化采集器并启动采样及相关后台线程。</summary>
         public void Start()
         {
             _configManager.LoadOrCreate();
@@ -1022,6 +1025,7 @@ namespace HardwareMonitorService.Core
             TkLog.Info("HardwareMonitorWorker started.");
         }
 
+        /// <summary>通知后台线程退出，等待线程结束并释放采集和存储资源。</summary>
         public void Stop()
         {
             try
@@ -1287,24 +1291,33 @@ namespace HardwareMonitorService.Core
                     if (!maintenanceStore.DatabaseExists())
                         return;
 
-                    if (!maintenanceStore.HasAnyData())
+                    RetentionCleanupResult result;
+                    try
                     {
-                        if (_config?.enable_monitor_log_output ?? true)
-                            TkLog.Info("SQLite retention cleanup skipped: database is empty.");
+                        result = maintenanceStore.CleanupRetention(
+                            cutoffUtc,
+                            Math.Max(100, cfg.cleanup_batch_size),
+                            vacuumAfterCleanupOverride,
+                            cfg.vacuum_pages_per_cycle);
+                    }
+                    catch (System.Data.SQLite.SQLiteException ex) when (SqliteRetentionMaintenance.IsCorrupt(ex))
+                    {
+                        TkLog.Warn($"SQLite 历史清理发现损坏页，尝试重建保留范围内的快照。cutoffUtc={cutoffUtc:O}, {ex.Message}");
+                        lock (_storeLock)
+                        {
+                            if (_snapshotStore == null || _stopEvent.WaitOne(0))
+                                throw;
 
+                            _snapshotStore.RecoverRetention(maintenanceStore, cutoffUtc);
+                        }
+                        TkLog.Info($"SQLite 历史库重建校验通过，过期监控信息清理完成。cutoffUtc={cutoffUtc:O}");
                         return;
                     }
-
-                    var result = maintenanceStore.CleanupRetention(
-                        cutoffUtc,
-                        Math.Max(100, cfg.cleanup_batch_size),
-                        vacuumAfterCleanupOverride,
-                        cfg.vacuum_pages_per_cycle);
 
                     if (_config?.enable_monitor_log_output ?? true)
                     {
                         TkLog.Info(
-                            $"SQLite retention cleanup finished. cutoffUtc={cutoffUtc:O}, " +
+                            $"过期监控信息清理完成。SQLite retention cleanup finished. cutoffUtc={cutoffUtc:O}, " +
                             $"deletedMetric={result.MetricDeletedRows}, deletedPing={result.PingDeletedRows}, " +
                             $"deletedProcess={result.ProcessDeletedRows}, vacuum={result.VacuumExecuted}");
                     }
@@ -1317,9 +1330,6 @@ namespace HardwareMonitorService.Core
             finally
             {
                 Interlocked.Exchange(ref _maintenanceRunning, 0);
-
-                if (_config?.enable_monitor_log_output ?? true)
-                    TkLog.Info("过期监控信息清理完成。");
             }
         }
 
@@ -2310,6 +2320,7 @@ namespace HardwareMonitorService.Core
                 : "N/A";
         }
 
+        /// <summary>调用停止流程，释放配置监听器、采集器和快照存储资源。</summary>
         public void Dispose()
         {
             Stop();

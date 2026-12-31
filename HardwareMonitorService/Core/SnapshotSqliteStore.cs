@@ -425,6 +425,8 @@ namespace HardwareMonitorService.Core
         private bool _initialized;
         private bool _disposed;
 
+        /// <summary>指定用于保存监控快照的 SQLite 数据库。</summary>
+        /// <param name="dbPath">数据库文件路径。</param>
         public SnapshotSqliteStore(string dbPath)
         {
             if (string.IsNullOrWhiteSpace(dbPath))
@@ -437,11 +439,13 @@ namespace HardwareMonitorService.Core
                 $"Data Source={_dbPath};Version=3;Journal Mode=WAL;Synchronous=NORMAL;Pooling=False;Busy Timeout=1000;";
         }
 
+        /// <summary>快照写入所使用的数据库文件路径。</summary>
         public string DatabasePath
         {
             get { return _dbPath; }
         }
 
+        /// <summary>创建数据目录，打开写入连接并准备快照表和索引。</summary>
         public void Initialize()
         {
             lock (_sync)
@@ -461,6 +465,17 @@ namespace HardwareMonitorService.Core
             }
         }
 
+        /// <summary>在同一事务中写入本轮指标、网络探测和进程快照。</summary>
+        /// <param name="snapshotLocalTime">采样时的本地时间，写入时转换为 UTC。</param>
+        /// <param name="intervalMs">本轮配置的采样间隔（毫秒）。</param>
+        /// <param name="s">包含硬件读数的监控快照。</param>
+        /// <param name="metricText">本轮指标的文本摘要。</param>
+        /// <param name="diskJson">各磁盘读写速率的 JSON 数据。</param>
+        /// <param name="nvidiaJson">各 NVIDIA 显卡读数的 JSON 数据。</param>
+        /// <param name="pingJson">网络探测结果的 JSON 数据。</param>
+        /// <param name="processJson">进程资源用量的 JSON 数据。</param>
+        /// <param name="hasMissingValues">本次采样是否缺少预期的指标。</param>
+        /// <param name="missingText">缺失指标的说明。</param>
         public void InsertSnapshot(
             DateTime snapshotLocalTime,
             int intervalMs,
@@ -529,6 +544,7 @@ namespace HardwareMonitorService.Core
             }
         }
 
+        /// <summary>关闭并释放快照写入连接。</summary>
         public void Dispose()
         {
             lock (_sync)
@@ -559,6 +575,28 @@ namespace HardwareMonitorService.Core
                     }
 
                     _connection = null;
+                }
+            }
+        }
+
+        // 与 InsertSnapshot 共用同一把锁。关闭所有写入句柄后才允许切换数据库。
+        internal void RecoverRetention(SqliteRetentionMaintenance maintenance, DateTime cutoffUtc)
+        {
+            lock (_sync)
+            {
+                ThrowIfDisposed();
+                if (!string.Equals(_dbPath, maintenance.DatabasePath, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException("采集数据库路径已变更，取消本次重建。");
+
+                _initialized = false;
+                _connection?.Close();
+                try
+                {
+                    maintenance.RebuildRetainedData(cutoffUtc);
+                }
+                finally
+                {
+                    EnsureInitializedLocked();
                 }
             }
         }
