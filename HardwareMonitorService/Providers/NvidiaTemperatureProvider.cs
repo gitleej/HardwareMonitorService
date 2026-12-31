@@ -6,6 +6,7 @@ using System.Linq;
 
 namespace HardwareMonitorService.Providers
 {
+    /// <summary>通过 LibreHardwareMonitor 读取 NVIDIA 显卡的温度传感器。</summary>
     public sealed class NvidiaTemperatureProvider : IDisposable
     {
         private readonly Computer _computer;
@@ -17,6 +18,7 @@ namespace HardwareMonitorService.Providers
             public double Value { get; set; }
         }
 
+        /// <summary>创建仅启用显卡监控的硬件访问对象。</summary>
         public NvidiaTemperatureProvider()
         {
             _computer = new Computer
@@ -32,6 +34,7 @@ namespace HardwareMonitorService.Providers
             };
         }
 
+        /// <summary>打开硬件监控接口并首次更新传感器读数。</summary>
         public void Initialize()
         {
             if (_initialized)
@@ -51,6 +54,8 @@ namespace HardwareMonitorService.Providers
             }
         }
 
+        /// <summary>优先取核心等首选温度传感器的最大值，缺失时取全部显卡温度的最大值。</summary>
+        /// <returns>温度（摄氏度），没有有效读数时返回空值。</returns>
         public double? ReadTemperatureC()
         {
             if (!_initialized)
@@ -132,6 +137,7 @@ namespace HardwareMonitorService.Providers
             }
         }
 
+        /// <summary>关闭已打开的显卡温度监控接口。</summary>
         public void Dispose()
         {
             try

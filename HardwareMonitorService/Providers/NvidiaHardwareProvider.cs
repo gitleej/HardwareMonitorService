@@ -504,24 +504,33 @@ using System.Collections.Generic;
 
 namespace HardwareMonitorService.Providers
 {
+    /// <summary>通过独立采集进程按显卡读取 NVIDIA 温度和显存数据。</summary>
     public sealed class NvidiaHardwareProvider : IDisposable
     {
 
+        /// <summary>一张 NVIDIA 显卡的设备标识和传感器读数。</summary>
         public sealed class NvidiaHardwareReading
         {
             // 【新增】用于在多卡环境下辨别具体的硬件
+            /// <summary>显卡的硬件名称。</summary>
             public string Name { get; set; }
+            /// <summary>用于区分不同显卡实例的硬件标识符。</summary>
             public string Identifier { get; set; }
         
+            /// <summary>显卡温度（摄氏度）。</summary>
             public double? TemperatureC { get; set; }
+            /// <summary>显存使用率（百分比）。</summary>
             public double? VramUsagePercent { get; set; }
+            /// <summary>已用显存容量（GB）。</summary>
             public double? VramUsedGB { get; set; }
+            /// <summary>显存总容量（GB）。</summary>
             public double? VramTotalGB { get; set; }
         }
 
         private readonly object _sync = new object();
         private bool _initialized;
 
+        /// <summary>初始化 NVIDIA 多显卡采集状态。</summary>
         public void Initialize()
         {
             lock (_sync)
@@ -534,6 +543,8 @@ namespace HardwareMonitorService.Providers
             }
         }
 
+        /// <summary>请求一次 NVIDIA 显卡采样，并保留每张显卡的独立读数。</summary>
+        /// <returns>各显卡的采样结果，无可用显卡或采集失败时返回空列表。</returns>
         public IReadOnlyList<NvidiaHardwareReading> ReadCurrent()
         {
             lock (_sync)
@@ -562,6 +573,7 @@ namespace HardwareMonitorService.Providers
             }
         }
 
+        /// <summary>重置 NVIDIA 多显卡采集器的初始化状态。</summary>
         public void Dispose()
         {
             lock (_sync)

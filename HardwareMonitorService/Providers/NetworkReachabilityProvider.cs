@@ -73,11 +73,13 @@ using System.Linq;
 
 namespace HardwareMonitorService.Providers
 {
+    /// <summary>通过网络采集进程探测多个目标的可达性和往返延迟。</summary>
     public sealed class NetworkReachabilityProvider : IDisposable
     {
         private readonly object _sync = new object();
         private bool _initialized;
 
+        /// <summary>初始化网络可达性采集状态。</summary>
         public void Initialize()
         {
             lock (_sync)
@@ -90,6 +92,10 @@ namespace HardwareMonitorService.Providers
             }
         }
 
+        /// <summary>对有效目标执行一轮 Ping 探测。</summary>
+        /// <param name="targets">待探测的主机名或 IP 地址，空白项会被跳过。</param>
+        /// <param name="timeoutMs">单个目标的超时时间（毫秒），至少为 100。</param>
+        /// <returns>各目标的探测结果，无有效目标或采集进程失败时返回空列表。</returns>
         public IReadOnlyList<NetworkReachabilityReading> ReadCurrent(IEnumerable<string> targets, int timeoutMs)
         {
             lock (_sync)
@@ -132,6 +138,7 @@ namespace HardwareMonitorService.Providers
             }
         }
 
+        /// <summary>重置网络探测采集器的初始化状态。</summary>
         public void Dispose()
         {
             lock (_sync)

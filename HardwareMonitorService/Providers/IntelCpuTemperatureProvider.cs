@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 
 namespace HardwareMonitorService.Providers
 {
+    /// <summary>通过 WinRing0 读取 Intel 处理器的封装与核心温度。</summary>
     public sealed class IntelCpuTemperatureProvider : IDisposable
     {
         private const uint IA32_TEMPERATURE_TARGET = 0x1A2;
@@ -16,12 +17,17 @@ namespace HardwareMonitorService.Providers
 
         private bool _initialized;
 
+        /// <summary>同一轮采样取得的 CPU 封装和核心温度，缺失的读数为空。</summary>
         public sealed class CpuTemperatureReading
         {
+            /// <summary>各逻辑处理器报告的最高封装温度（摄氏度）。</summary>
             public double? PackageC { get; set; }
+            /// <summary>各逻辑处理器报告的最高核心温度（摄氏度）。</summary>
             public double? CoreMaxC { get; set; }
         }
 
+        /// <summary>初始化 WinRing0 并检查处理器是否支持访问型号专用寄存器。</summary>
+        /// <returns>驱动已就绪且支持寄存器读取时返回 true。</returns>
         public bool Initialize()
         {
             if (_initialized)
@@ -54,6 +60,8 @@ namespace HardwareMonitorService.Providers
             }
         }
 
+        /// <summary>读取温度目标值并根据热状态寄存器计算当前温度。</summary>
+        /// <returns>封装和核心温度读数，初始化失败时两个温度值均为空。</returns>
         public CpuTemperatureReading ReadCurrent()
         {
             if (!_initialized && !Initialize())
@@ -150,6 +158,7 @@ namespace HardwareMonitorService.Providers
             }
         }
 
+        /// <summary>释放已初始化的 WinRing0 访问资源。</summary>
         public void Dispose()
         {
             SafeDeinit();

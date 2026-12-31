@@ -151,11 +151,13 @@ using System.Collections.Generic;
 
 namespace HardwareMonitorService.Providers
 {
+    /// <summary>通过磁盘采集进程获取各性能计数器实例的读写速率。</summary>
     public sealed class DiskIoProvider : IDisposable
     {
         private readonly object _sync = new object();
         private bool _initialized;
 
+        /// <summary>初始化磁盘吞吐量采集状态。</summary>
         public void Initialize()
         {
             lock (_sync)
@@ -168,6 +170,8 @@ namespace HardwareMonitorService.Providers
             }
         }
 
+        /// <summary>以 500 毫秒采样间隔读取各磁盘的吞吐量。</summary>
+        /// <returns>成功采集的磁盘读数，所有实例均不可用时返回空列表。</returns>
         public IReadOnlyList<DiskIoReading> ReadCurrent()
         {
             lock (_sync)
@@ -201,6 +205,7 @@ namespace HardwareMonitorService.Providers
             }
         }
 
+        /// <summary>重置磁盘采集器的初始化状态。</summary>
         public void Dispose()
         {
             lock (_sync)

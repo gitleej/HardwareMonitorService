@@ -52,11 +52,13 @@ using System.Collections.Generic;
 
 namespace HardwareMonitorService.Providers
 {
+    /// <summary>通过独立采集进程获取整机 CPU 占用率。</summary>
     public sealed class CpuUsageProvider : IDisposable
     {
         private readonly object _sync = new object();
         private bool _initialized;
 
+        /// <summary>初始化 CPU 占用率采集状态。</summary>
         public void Initialize()
         {
             lock (_sync)
@@ -69,6 +71,8 @@ namespace HardwareMonitorService.Providers
             }
         }
 
+        /// <summary>请求一次整机 CPU 占用率采样。</summary>
+        /// <returns>CPU 占用率（百分比），采集失败时返回空值。</returns>
         public double? ReadCpuUsagePercent()
         {
             lock (_sync)
@@ -97,6 +101,7 @@ namespace HardwareMonitorService.Providers
             }
         }
 
+        /// <summary>重置 CPU 占用率采集器的初始化状态。</summary>
         public void Dispose()
         {
             lock (_sync)

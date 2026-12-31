@@ -67,11 +67,13 @@ using System.Collections.Generic;
 
 namespace HardwareMonitorService.Providers
 {
+    /// <summary>通过内存采集进程获取物理内存和虚拟内存的使用情况。</summary>
     public sealed class MemoryUsageProvider : IDisposable
     {
         private readonly object _sync = new object();
         private bool _initialized;
 
+        /// <summary>初始化内存采集状态。</summary>
         public void Initialize()
         {
             lock (_sync)
@@ -84,6 +86,8 @@ namespace HardwareMonitorService.Providers
             }
         }
 
+        /// <summary>请求一次物理内存和虚拟内存采样。</summary>
+        /// <returns>内存容量及使用率，采集失败时返回各项均为空的读数。</returns>
         public MemoryUsageReading ReadCurrent()
         {
             lock (_sync)
@@ -112,6 +116,7 @@ namespace HardwareMonitorService.Providers
             }
         }
 
+        /// <summary>重置内存采集器的初始化状态。</summary>
         public void Dispose()
         {
             lock (_sync)

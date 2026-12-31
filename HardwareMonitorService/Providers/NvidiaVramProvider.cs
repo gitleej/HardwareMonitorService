@@ -6,18 +6,24 @@ using System.Linq;
 
 namespace HardwareMonitorService.Providers
 {
+    /// <summary>通过 LibreHardwareMonitor 汇总 NVIDIA 显卡的显存用量。</summary>
     public sealed class NvidiaVramProvider : IDisposable
     {
         private readonly Computer _computer;
         private bool _initialized;
 
+        /// <summary>多张显卡的显存汇总结果，缺少容量数据时可仅包含使用率。</summary>
         public sealed class NvidiaVramReading
         {
+            /// <summary>优先按已用显存与总显存的比值计算的使用率（百分比），缺少容量时取最高负载读数。</summary>
             public double? UsagePercent { get; set; }
+            /// <summary>各显卡报告的已用显存之和（GB）。</summary>
             public double? UsedGB { get; set; }
+            /// <summary>各显卡报告的显存总容量之和（GB）。</summary>
             public double? TotalGB { get; set; }
         }
 
+        /// <summary>创建仅启用显卡监控的硬件访问对象。</summary>
         public NvidiaVramProvider()
         {
             _computer = new Computer
@@ -33,6 +39,7 @@ namespace HardwareMonitorService.Providers
             };
         }
 
+        /// <summary>打开硬件监控接口并首次更新显存传感器。</summary>
         public void Initialize()
         {
             if (_initialized)
@@ -52,6 +59,8 @@ namespace HardwareMonitorService.Providers
             }
         }
 
+        /// <summary>汇总可用的显存容量读数，并计算显存使用率。</summary>
+        /// <returns>显存使用情况，无法获取的指标为空。</returns>
         public NvidiaVramReading ReadCurrent()
         {
             if (!_initialized)
@@ -194,6 +203,7 @@ namespace HardwareMonitorService.Providers
             return false;
         }
 
+        /// <summary>关闭已打开的显存监控接口。</summary>
         public void Dispose()
         {
             try

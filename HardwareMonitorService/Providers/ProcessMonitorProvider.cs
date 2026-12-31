@@ -238,11 +238,13 @@ using System.Linq;
 
 namespace HardwareMonitorService.Providers
 {
+    /// <summary>通过进程采集器按目标进程名汇总运行状态和资源用量。</summary>
     public sealed class ProcessMonitorProvider : IDisposable
     {
         private readonly object _sync = new object();
         private bool _initialized;
 
+        /// <summary>初始化进程监控状态。</summary>
         public void Initialize()
         {
             lock (_sync)
@@ -255,6 +257,9 @@ namespace HardwareMonitorService.Providers
             }
         }
 
+        /// <summary>按进程名匹配实例并采集 CPU 和内存用量。</summary>
+        /// <param name="targets">待监控的进程配置，忽略空项和未指定进程名的目标。</param>
+        /// <returns>按目标汇总的进程读数，无有效目标或采集失败时返回空列表。</returns>
         public IReadOnlyList<ProcessUsageReading> ReadCurrent(IEnumerable<ProcessTargetConfig> targets)
         {
             lock (_sync)
@@ -300,6 +305,7 @@ namespace HardwareMonitorService.Providers
             }
         }
 
+        /// <summary>重置进程采集器的初始化状态。</summary>
         public void Dispose()
         {
             lock (_sync)

@@ -13,15 +13,19 @@ using HardwareMonitorService.Core;
 
 namespace HardwareMonitorService
 {
+    /// <summary>将硬件监控任务托管为 Windows 服务。</summary>
     public partial class Service : ServiceBase
     {
         private HardwareMonitorWorker _worker;
 
+        /// <summary>初始化 Windows 服务组件。</summary>
         public Service()
         {
             InitializeComponent();
         }
 
+        /// <summary>响应服务启动请求并启动监控任务。</summary>
+        /// <param name="args">服务控制管理器传入的启动参数。</param>
         protected override void OnStart(string[] args)
         {
             try
@@ -37,6 +41,7 @@ namespace HardwareMonitorService
             }
         }
 
+        /// <summary>响应服务停止请求，停止并释放监控任务。</summary>
         protected override void OnStop()
         {
             try
@@ -53,12 +58,14 @@ namespace HardwareMonitorService
             }
         }
 
+        /// <summary>在操作系统关机时执行服务停止流程。</summary>
         protected override void OnShutdown()
         {
             OnStop();
             base.OnShutdown();
         }
 
+        /// <summary>以控制台调试方式启动监控，等待按下回车键后停止。</summary>
         public void DebugRun()
         {
             OnStart(Array.Empty<string>());

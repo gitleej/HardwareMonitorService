@@ -139,6 +139,7 @@ using System.Threading;
 
 namespace HardwareMonitorService.Core
 {
+    /// <summary>负责读写监控配置，并在文件变化后重新加载。</summary>
     public sealed class ConfigManager : IDisposable
     {
         private readonly string _configPath;
@@ -146,15 +147,20 @@ namespace HardwareMonitorService.Core
         private Timer _debounceTimer;
         private readonly object _sync = new object();
 
+        /// <summary>当前生效的监控配置，读取已有文件失败时使用默认值。</summary>
         public MonitorConfig Current { get; private set; } = new MonitorConfig();
 
+        /// <summary>合并短时间内的文件变更并重新加载配置后触发。</summary>
         public event EventHandler ConfigChanged;
 
+        /// <summary>指定要加载和监听的配置文件。</summary>
+        /// <param name="configPath">监控配置文件的路径。</param>
         public ConfigManager(string configPath)
         {
             _configPath = configPath;
         }
 
+        /// <summary>从 UTF-8 JSON 文件加载配置，文件不存在时创建默认配置。</summary>
         public void LoadOrCreate()
         {
             if (!File.Exists(_configPath))
@@ -179,6 +185,8 @@ namespace HardwareMonitorService.Core
             }
         }
 
+        /// <summary>校正配置范围并以 UTF-8 JSON 格式写入文件。</summary>
+        /// <param name="config">待保存的配置，校正结果会直接写回该对象。</param>
         public void Save(MonitorConfig config)
         {
             Validate(config);
@@ -191,6 +199,7 @@ namespace HardwareMonitorService.Core
             File.WriteAllText(_configPath, json, Encoding.UTF8);
         }
 
+        /// <summary>监听配置文件的写入、创建和重命名事件。</summary>
         public void StartWatch()
         {
             var dir = Path.GetDirectoryName(_configPath);
@@ -208,6 +217,7 @@ namespace HardwareMonitorService.Core
             _watcher.EnableRaisingEvents = true;
         }
 
+        /// <summary>停止监听文件变更并释放文件系统监视器。</summary>
         public void StopWatch()
         {
             if (_watcher == null)
@@ -275,6 +285,7 @@ namespace HardwareMonitorService.Core
                 cfg.sqlite_output.vacuum_pages_per_cycle = 0;
         }
 
+        /// <summary>停止文件监听并释放用于合并变更通知的计时器。</summary>
         public void Dispose()
         {
             StopWatch();

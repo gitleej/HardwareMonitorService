@@ -219,17 +219,21 @@ using System.Linq;
 
 namespace HardwareMonitorService.Providers
 {
+    /// <summary>通过主板采集进程读取指定 ACPI 热区的温度。</summary>
     public sealed class MotherboardTemperatureProvider : IDisposable
     {
         private readonly object _sync = new object();
         private readonly MotherboardTemperatureConfig _config;
         private bool _initialized;
 
+        /// <summary>设置用于选择和记录主板热区的采集选项。</summary>
+        /// <param name="config">热区选择与诊断配置，传入空值时采用默认设置。</param>
         public MotherboardTemperatureProvider(MotherboardTemperatureConfig config)
         {
             _config = config ?? new MotherboardTemperatureConfig();
         }
 
+        /// <summary>初始化主板温度采集状态。</summary>
         public void Initialize()
         {
             lock (_sync)
@@ -242,6 +246,8 @@ namespace HardwareMonitorService.Providers
             }
         }
 
+        /// <summary>按热区配置请求一次主板温度采样。</summary>
+        /// <returns>主板温度（摄氏度），没有有效读数时返回空值。</returns>
         public double? ReadTemperatureC()
         {
             lock (_sync)
@@ -276,6 +282,7 @@ namespace HardwareMonitorService.Providers
             }
         }
 
+        /// <summary>重置主板温度采集器的初始化状态。</summary>
         public void Dispose()
         {
             lock (_sync)

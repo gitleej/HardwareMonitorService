@@ -169,14 +169,21 @@ using System.Management;
 
 namespace HardwareMonitorService.Providers
 {
+    /// <summary>通过 WMI 读取 ACPI 热区，供主板温度采集和热区诊断使用。</summary>
     public sealed class AcpiThermalZoneProvider: IDisposable
     {
+        /// <summary>一个 ACPI 热区的标识、当前温度和温控阈值。</summary>
         public sealed class ThermalZoneReading
         {
+            /// <summary>WMI 返回的热区实例名。</summary>
             public string InstanceName { get; set; }
+            /// <summary>ACPI 热区的名称。</summary>
             public string Name { get; set; }
+            /// <summary>换算后的热区温度（摄氏度），读数超出有效范围时为空。</summary>
             public double? TemperatureC { get; set; }
+            /// <summary>触发临界保护的温度阈值，保留 WMI 返回的原始值。</summary>
             public int? CriticalTripPoint { get; set; }
+            /// <summary>触发被动散热的温度阈值，保留 WMI 返回的原始值。</summary>
             public int? PassiveTripPoint { get; set; }
         }
 
@@ -224,6 +231,8 @@ namespace HardwareMonitorService.Providers
         //
         //     return result;
         // }
+        /// <summary>枚举 WMI 可见的 ACPI 热区并换算当前温度。</summary>
+        /// <returns>本次成功读取的热区列表。</returns>
         public IReadOnlyList<ThermalZoneReading> ReadAllZones()
         {
             var result = new List<ThermalZoneReading>();
@@ -272,6 +281,9 @@ namespace HardwareMonitorService.Providers
             return result;
         }
 
+        /// <summary>按枚举顺序查找名称或实例名包含指定关键字的热区。</summary>
+        /// <param name="preferredNames">用于忽略大小写匹配的热区关键字，空白项会被跳过。</param>
+        /// <returns>首个匹配的热区，未找到时返回空值。</returns>
         public ThermalZoneReading ReadByPreferredNames(IEnumerable<string> preferredNames)
         {
             var all = ReadAllZones();
@@ -295,6 +307,7 @@ namespace HardwareMonitorService.Providers
             return null;
         }
 
+        /// <summary>将各热区的名称、温度和温控阈值写入诊断日志。</summary>
         public void DumpAllZones()
         {
             foreach (var z in ReadAllZones())
@@ -358,6 +371,7 @@ namespace HardwareMonitorService.Providers
             }
         }
 
+        /// <summary>结束热区读取器的使用。</summary>
         public void Dispose()
         {
             // TODO release managed resources here
