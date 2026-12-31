@@ -103,8 +103,12 @@ jobs:
           $serviceName = 'HardwareMonitorService'
           if (Get-Service $serviceName -ErrorAction SilentlyContinue) { throw 'Service already exists on runner' }
           function Install-Monitor {
-            $installer = Start-Process $setup -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=""$installDir""" -WindowStyle Hidden -Wait -PassThru
-            if ($installer.ExitCode -ne 0) { throw "Setup exited with $($installer.ExitCode)" }
+            $installer = Start-Process $setup -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=""$env:RUNNER_TEMP\hms-install.log"" /DIR=""$installDir""" -WindowStyle Hidden -Wait -PassThru
+            if ($installer.ExitCode -ne 0) {
+              Get-Content "$env:RUNNER_TEMP\hms-install.log" -Tail 42
+              sc.exe query $serviceName
+              throw "Setup exited with $($installer.ExitCode)"
+            }
             $svc = Get-Service $serviceName
             $svc.WaitForStatus('Running', [TimeSpan]::FromSeconds(30))
             $actual = Get-CimInstance Win32_Service -Filter "Name='$serviceName'"
