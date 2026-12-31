@@ -102,8 +102,8 @@ jobs:
           $installDir = Join-Path $env:RUNNER_TEMP 'Hardware Monitor Test'
           $serviceName = 'HardwareMonitorService'
           if (Get-Service $serviceName -ErrorAction SilentlyContinue) { throw 'Service already exists on runner' }
-          function Install-Monitor {
-            $installer = Start-Process $setup -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=""$env:RUNNER_TEMP\hms-install.log"" /DIR=""$installDir""" -WindowStyle Hidden -Wait -PassThru
+          function Install-Monitor($package = $setup) {
+            $installer = Start-Process $package -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=""$env:RUNNER_TEMP\hms-install.log"" /DIR=""$installDir""" -WindowStyle Hidden -Wait -PassThru
             if ($installer.ExitCode -ne 0) {
               Get-Content "$env:RUNNER_TEMP\hms-install.log" -Tail 42
               sc.exe query $serviceName
@@ -114,7 +114,14 @@ jobs:
             $actual = Get-CimInstance Win32_Service -Filter "Name='$serviceName'"
             if ($actual.PathName -ne """$installDir\$serviceName.exe""") { throw 'Unexpected service path' }
           }
-          Install-Monitor
+          if ($env:RELEASE_VERSION -eq '2.0.2') {
+            $previous = Join-Path $env:RUNNER_TEMP 'HardwareMonitorService-2.0.1-setup.exe'
+            Invoke-WebRequest 'https://github.com/gitleej/HardwareMonitorService/releases/download/v2.0.1/HardwareMonitorService-2.0.1-setup.exe' -OutFile $previous
+            if ((Get-FileHash $previous).Hash -ne '3bd90d4eccf727e6cd843700f326dc4784ca7c81a3625f2be79cfdd3f97fdfd0') { throw 'Previous installer checksum mismatch' }
+            Install-Monitor $previous
+          } else {
+            Install-Monitor
+          }
           foreach ($file in 'HardwareMonitorInfomationViewer.exe','WinRing0.dll','x86\SQLite.Interop.dll','conf\TkLog.config.json') {
             if (!(Test-Path "$installDir\$file")) { throw "Missing $file" }
           }
@@ -130,9 +137,88 @@ jobs:
           $configHash = (Get-FileHash $config).Hash
           $dbCreated = (Get-Item $db).CreationTimeUtc
           Start-Service $serviceName
+          $oldService = Get-CimInstance Win32_Service -Filter "Name='$serviceName'"
+          if ($oldService.State -ne 'Running') { throw 'Upgrade precondition: service must be running' }
           Install-Monitor
+          $newService = Get-CimInstance Win32_Service -Filter "Name='$serviceName'"
+          if ($oldService.ProcessId -eq $newService.ProcessId) { throw 'Old service is still running' }
+          $log = Get-Content "$env:RUNNER_TEMP\hms-install.log" -Raw
+          $request = $log.IndexOf('requesting graceful stop')
+          $stopped = $log.IndexOf('service stopped or absent, executable released')
+          $copy = $log.IndexOf('-- File entry --')
+          if ($request -lt 0 -or $stopped -le $request -or $copy -le $stopped) {
+            throw 'Expected a stopped service and a released executable before the first file copy'
+          }
+          if ($log.Contains('Graceful stop timed out')) { throw 'Healthy service required a forced stop' }
+          "PASS normal upgrade: old PID $($oldService.ProcessId), new PID $($newService.ProcessId)"
           if ((Get-FileHash $config).Hash -ne $configHash) { throw 'Upgrade changed settings' }
           if ((Get-Item $db).CreationTimeUtc -ne $dbCreated) { throw 'Upgrade replaced the database' }
+          Stop-Service $serviceName
+
+      - name: Verify forced shutdown of an unresponsive service and continued upgrade
+        shell: pwsh
+        run: |
+          # The preceding step stopped the service created on this disposable runner.
+          $serviceName = 'HardwareMonitorService'
+          $installDir = Join-Path $env:RUNNER_TEMP 'Hardware Monitor Test'
+          $exe = Join-Path $installDir "$serviceName.exe"
+          $config = Join-Path $installDir 'conf\HMS.config.json'
+          $db = Join-Path $installDir 'data\monitor.db'
+          $installed = Get-CimInstance Win32_Service -Filter "Name='$serviceName'"
+          if ($installed.State -ne 'Stopped' -or $installed.PathName -ne """$exe""") { throw 'Unexpected test service' }
+          $expectedHash = (Get-FileHash $exe).Hash
+          $settingsHash = (Get-FileHash $config).Hash
+          $probe = Join-Path $env:RUNNER_TEMP 'SlowStop.cs'
+          @'
+          using System;
+          using System.IO;
+          using System.ServiceProcess;
+          using System.Threading;
+          public sealed class SlowStop : ServiceBase {
+              public static void Main() {
+                  Run(new SlowStop { ServiceName = "HardwareMonitorService" });
+              }
+              protected override void OnStop() {
+                  File.WriteAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "stop-requested.txt"), "received");
+                  Thread.Sleep(TimeSpan.FromMinutes(3));
+              }
+          }
+          '@ | Set-Content $probe -Encoding utf8
+          $csc = "$env:WINDIR\Microsoft.NET\Framework\v4.0.30319\csc.exe"
+          & $csc /nologo /target:exe /r:System.ServiceProcess.dll "/out:$exe" $probe
+          if ($LASTEXITCODE -ne 0) { throw 'Could not build slow-stop test service' }
+          sc.exe failure $serviceName reset= 0 actions= restart/5000
+          if ($LASTEXITCODE -ne 0) { throw 'Could not configure the test recovery action' }
+          Start-Service $serviceName
+          $old = Get-CimInstance Win32_Service -Filter "Name='$serviceName'"
+          if ($old.State -ne 'Running' -or !$old.ProcessId) { throw 'Test service is not running' }
+          $oldProcess = Get-Process -Id $old.ProcessId
+          $setup = (Resolve-Path ".\dist\setup\HardwareMonitorService-$env:RELEASE_VERSION-setup.exe").Path
+          $logPath = Join-Path $env:RUNNER_TEMP 'force-upgrade.log'
+          $elapsed = [Diagnostics.Stopwatch]::StartNew()
+          $installer = Start-Process $setup -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=""$logPath"" /DIR=""$installDir""" -WindowStyle Hidden -Wait -PassThru
+          $log = Get-Content $logPath -Raw
+          Get-Content $logPath | Select-String 'graceful stop|Pinned |timed out|executable released|running\.|blocked'
+          if ($installer.ExitCode -ne 0) {
+            Get-Content $logPath -Tail 25
+            sc.exe queryex $serviceName
+            throw "Forced upgrade exited with $($installer.ExitCode)"
+          }
+          $request = $log.IndexOf('requesting graceful stop')
+          $force = $log.IndexOf("PID $($old.ProcessId) to exit.")
+          $stopped = $log.IndexOf('service stopped or absent, executable released')
+          $copy = $log.IndexOf('-- File entry --')
+          if (!(Test-Path "$installDir\stop-requested.txt") -or $elapsed.Elapsed.TotalSeconds -lt 60 -or
+              $request -lt 0 -or $force -le $request -or $stopped -le $force -or $copy -le $stopped) {
+            throw 'Forced stop order or timeout was incorrect'
+          }
+          Start-Sleep -Seconds 7
+          $new = Get-CimInstance Win32_Service -Filter "Name='$serviceName'"
+          if (!$oldProcess.HasExited -or $new.ProcessId -eq $old.ProcessId -or
+              $new.State -ne 'Running' -or $new.StartMode -ne 'Auto' -or
+              (Get-FileHash $exe).Hash -ne $expectedHash) { throw 'Installed service did not resume correctly' }
+          if ((Get-FileHash $config).Hash -ne $settingsHash -or !(Test-Path $db)) { throw 'Missing upgrade data' }
+          "PASS forced upgrade in $($elapsed.Elapsed.TotalSeconds)s, old PID $($old.ProcessId), new PID $($new.ProcessId)"
           Stop-Service $serviceName
 
       - name: Generate SHA256 checksum
