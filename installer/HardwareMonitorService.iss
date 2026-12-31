@@ -49,15 +49,31 @@ end;
 
 procedure StopMonitor;
 var
-  ExitCode: Integer;
+  ExitCode, Attempt: Integer;
+  FileName: String;
+  ServiceFile: TFileStream;
 begin
   ExitCode := RunSc('stop "{#MyServiceName}"');
   if (ExitCode <> 0) and (ExitCode <> 1060) and (ExitCode <> 1062) then
     RaiseException(SysErrorMessage(ExitCode));
-  if ExitCode = 0 then
-    Sleep(1500);
-end;
 
+  FileName := ExpandConstant('{app}\{#MyAppName}.exe');
+  if not FileExists(FileName) then
+    Exit;
+  { The service can report STOPPED before its executable is released. }
+  for Attempt := 1 to 120 do
+  begin
+    try
+      ServiceFile := TFileStream.Create(FileName, fmOpenReadWrite or fmShareExclusive);
+      ServiceFile.Free;
+      Exit;
+    except
+      if Attempt = 120 then
+        RaiseException('Service executable is still in use: ' + FileName);
+    end;
+    Sleep(500);
+  end;
+end;
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   Result := '';
